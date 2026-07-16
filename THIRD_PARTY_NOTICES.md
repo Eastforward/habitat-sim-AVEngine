@@ -86,3 +86,13 @@ is used, SoundSpaces 2.0. Citation records are supplied in
 This runtime repository does not grant rights to scenes, meshes, animal assets,
 audio recordings, HRTFs, or datasets loaded by AVEngine. Those inputs require
 their own provenance and license records in the AVEngine dataset repository.
+
+The M0 test run locally installed the official Habitat test-scenes v1.0 ZIP
+from `dl.fbaipublicfiles.com`; it is ignored and is not redistributed by this
+fork. The current official Hugging Face dataset card labels the collection CC
+BY-NC 4.0 and identifies additional asset sources, including Sketchfab and
+Replica. The archive URL, SHA-256, file hashes, and local-only policy are
+recorded in `runtime.lock.yaml`. The run also installed the MP3D example,
+Habitat example-object, and Locobot demonstration packages from the Meta URLs
+declared in the pinned downloader. They are likewise ignored local test inputs;
+this repository makes no redistribution or relicensing claim for them.

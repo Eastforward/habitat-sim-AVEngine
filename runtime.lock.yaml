@@ -66,10 +66,55 @@ observed_m0_environment:
   numpy: "2.3.5"
   numpy_quaternion: "2024.0.13"
   pytest: "9.1.1"
+  git_lfs: "3.7.1"
   gpu_count: 4
   gpu: "NVIDIA GeForce RTX 4090 D"
   nvidia_driver: "560.28.03"
   build_cuda_enabled: false
+
+test_assets:
+  habitat_test_scenes:
+    use: local_test_only
+    preferred_source: "https://huggingface.co/datasets/ai-habitat/habitat_test_scenes.git"
+    preferred_source_status: blocked
+    preferred_source_reason: "after HF_ENDPOINT was unset, the local Git route returned HTTP 504 and official API/connection probes timed out or ended during TLS"
+    fallback_source: "https://dl.fbaipublicfiles.com/habitat/habitat-test-scenes_v1.0.zip"
+    fallback_source_owner: Meta
+    archive_sha256: 072c053c00d8e49132e48837eea38f8b6cd19e3079c40fd705ffef12347d7302
+    archive_bytes: 93688442
+    installed_path: data/scene_datasets/habitat-test-scenes
+    redistribution: false
+    license_note: "Current official Hugging Face dataset card is CC-BY-NC-4.0; retain asset-level source terms"
+    files:
+      apartment_1.glb: c0b1314d1b948170e4110d1cf1a001c54ef02788092d49586ad73591b871785e
+      apartment_1.navmesh: 3694bf3909ca9668e0506b07e20d932c8243adb2654dffb4f27f8fa8bd9b3c4b
+      skokloster-castle.glb: b14e29e17f5e31d86a1002eefd77b7d345b265006481739ae480a847e6623f56
+      skokloster-castle.navmesh: 1a9a5bd123af8001f0ea2c5c8d326cb3fd39808ca771fc766856af8f0772391d
+      van-gogh-room.glb: 24570d71c3ca9802e8642aa7ecd2479eb7fdda5b925259e27d9aa59760f39e84
+      van-gogh-room.navmesh: 0d0b50ceb92882aca27e02a4f3db2a0d0d10ed5271de075f04bf6bcb56ab15ab
+  auxiliary_example_assets:
+    use: local_test_only
+    source_definition_commit: 57ee4941dc4765240f0f91f70b2c97a919bf9038
+    redistribution: false
+    packages:
+      habitat_example_objects:
+        version: "0.2"
+        source: "https://dl.fbaipublicfiles.com/habitat/objects_v0.2.zip"
+        archive_sha256: ec5905086bf89b9cb6d5b4ef93a63546b360d9bf4829d11e6561cd61aa450d32
+        archive_bytes: 38058377
+        installed_path: data/objects/example_objects
+      mp3d_example_scene:
+        version: "1.1"
+        source: "https://dl.fbaipublicfiles.com/habitat/mp3d/mp3d_example_v1.1.zip"
+        archive_sha256: 5a628b32c7c9f0bb84d46c76130c9f01fabf471a8dc28cb6d2089f87a9aacf2c
+        archive_bytes: 67765004
+        installed_path: data/scene_datasets/mp3d_example
+      locobot_merged:
+        version: "0.2"
+        source: "https://dl.fbaipublicfiles.com/habitat/locobot_merged_v0.2.zip"
+        archive_sha256: d6f8ea16c6c229159d6f38e62ff5e35ccc31d4fc301078fe8529d38572313862
+        archive_bytes: 4889148
+        installed_path: data/objects/locobot_merged
 
 submodules:
   - path: docs/m.css
@@ -124,12 +169,17 @@ verification:
   rlr_shared_library_resolution: pass
   habitat_core_unit_subset: pass
   habitat_core_unit_subset_summary: "163 passed, 2 skipped (CUDA), 1 warning"
-  selected_suite_with_scene_dependent_random_seed: fail
-  selected_suite_summary: "163 passed, 2 skipped, 1 failed: missing skokloster-castle.glb"
-  full_test_collection: fail
-  full_test_collection_reason: "exit 139 in test_snap_point.py while required habitat_test_scenes data was absent"
-  habitat_test_scene_assets: blocked
-  habitat_test_scene_assets_reason: "git-lfs absent and Hugging Face clone returned HTTP 504"
+  scene_dependent_random_seed_test: pass
+  full_test_collection: pass
+  full_test_collection_summary: "776 tests collected, 1 torch-dependent test skipped"
+  habitat_test_scene_assets: pass
+  habitat_test_scene_huggingface_git_route: blocked
+  habitat_auxiliary_example_assets: pass
+  habitat_full_test_suite: fail
+  habitat_full_test_suite_initial_summary: "27 failed, 421 passed, 329 skipped, 26410 warnings in 796.57s"
+  habitat_full_test_suite_post_asset_summary: "all 6 former asset-dependent failures passed targeted reruns; 21 GreedyGeodesicFollower.find_path cases remained failing"
+  habitat_greedy_follower_binding_cases: fail
+  habitat_greedy_follower_binding_summary: "21 failed, 1 warning in 76.63s; PyCapsule iterator returned NULL without setting an exception"
   audio_sensor_canary: not_run
   coordinate_canary: not_run
   reset_canary: not_run

@@ -128,14 +128,71 @@ conda run -n avengine-habitat-runtime python -m pytest -q \
 Result: `163 passed, 2 skipped` (the skips require CUDA), with one Hypothesis
 collection warning.
 
-Adding `tests/test_random_seed.py` produced `1 failed` because the repository
-does not contain `skokloster-castle.glb`. Full collection also exited `139` in
-`test_snap_point.py`, whose Hypothesis strategy evaluates a PathFinder against
-the absent downloaded test scenes during collection. An asset-download attempt
-with the required quaternion import order then failed because Git LFS is absent
-and the Hugging Face dataset clone returned HTTP 504. Scene-dependent original
-tests therefore remain blocked on the exact test-data prerequisite; they are
-not reported as passing.
+The initial scene-dependent attempt is preserved as failure evidence: adding
+`tests/test_random_seed.py` failed because `skokloster-castle.glb` was absent,
+and full collection exited `139` when `test_snap_point.py` evaluated the absent
+navmesh during collection. Git LFS 3.7.1 was then installed and the persistent
+`HF_ENDPOINT=https://hf-mirror.com` shell setting was removed, but the official
+Hugging Face Git URL still returned HTTP 504 on this machine's network route;
+official API and connection probes also timed out or ended during TLS. This
+separates the remaining network-route problem from the removed mirror setting.
+
+The test-data blocker was resolved without a third-party mirror by using the
+official Meta v1.0 archive retained in Habitat's Git history:
+
+```bash
+curl --fail --location --retry 3 --retry-all-errors \
+  https://dl.fbaipublicfiles.com/habitat/habitat-test-scenes_v1.0.zip \
+  -o /tmp/habitat-test-scenes_v1.0.zip
+sha256sum /tmp/habitat-test-scenes_v1.0.zip
+# expected: 072c053c00d8e49132e48837eea38f8b6cd19e3079c40fd705ffef12347d7302
+mkdir -p data/versioned_data/habitat_test_scenes_v1.0 data/scene_datasets
+unzip /tmp/habitat-test-scenes_v1.0.zip \
+  -d data/versioned_data/habitat_test_scenes_v1.0
+ln -s ../versioned_data/habitat_test_scenes_v1.0 \
+  data/scene_datasets/habitat-test-scenes
+```
+
+The ZIP integrity check passed, all three GLBs had the binary `glTF` magic,
+`tests/test_random_seed.py` passed, and full collection completed with 776
+tests. Archive and per-file hashes are recorded in `runtime.lock.yaml`. These
+assets remain ignored, local test inputs and are not committed or licensed by
+the runtime repository.
+
+The first complete suite could then run to completion rather than abort during
+collection:
+
+```bash
+conda run -n avengine-habitat-runtime python -m pytest -q
+```
+
+Result: `27 failed, 421 passed, 329 skipped, 26410 warnings in 796.57s`.
+Six failures were tutorial subprocesses whose additional MP3D example,
+example-object, or Locobot inputs were not installed. The other 21 all reached
+`GreedyGeodesicFollower.find_path()` and failed while iterating the Python/C++
+binding result with `PyCapsule.__next__ returned NULL without setting an
+exception`. The available evidence establishes a binding runtime failure, but
+does not yet establish Python 3.12 or pybind11 as its root cause.
+
+The three auxiliary packages were then downloaded from the Meta URLs declared
+by this source revision. Because invoking the downloader module directly also
+hits the known import-order abort, the working command imports `quaternion`
+first:
+
+```bash
+conda run -n avengine-habitat-runtime python -c \
+  "import quaternion; from habitat_sim.utils.datasets_download import main; \
+main(['--uids','habitat_example_objects','mp3d_example_scene', \
+'locobot_merged','--data-path','data','--no-replace'])"
+```
+
+All archive integrity checks passed. The exact source URLs, versions, byte
+sizes, and SHA-256 values are in `runtime.lock.yaml`. Targeted reruns confirmed
+that all six former asset-dependent failures now pass. A final
+`python -m pytest --last-failed -q --tb=no` retained only the 21 follower
+failures (`21 failed, 1 warning in 76.63s`). Thus data acquisition is no longer
+the full-suite blocker, while the complete suite correctly remains `fail` until
+the binding defect is diagnosed and fixed.
 
 ## Verification matrix
 
