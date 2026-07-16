@@ -137,6 +137,28 @@ Hugging Face Git URL still returned HTTP 504 on this machine's network route;
 official API and connection probes also timed out or ended during TLS. This
 separates the remaining network-route problem from the removed mirror setting.
 
+The route was transient rather than a permanent Hugging Face or Git LFS
+failure. After Git LFS 3.7.1 was also exposed on the default shell `PATH`, a
+later retry with `HF_ENDPOINT` still unset succeeded for both `git ls-remote`
+and a real shallow clone with LFS smudging enabled:
+
+```bash
+git lfs version
+git ls-remote \
+  https://huggingface.co/datasets/ai-habitat/habitat_test_scenes.git HEAD
+git clone --depth 1 \
+  https://huggingface.co/datasets/ai-habitat/habitat_test_scenes.git \
+  /tmp/habitat_test_scenes
+git -C /tmp/habitat_test_scenes lfs status
+```
+
+The clone checked out revision
+`910c783fb954da8497ea5f811b843a76590ddddc`, four LFS objects, real binary
+GLBs, and no pending LFS objects. Its six shared GLB/navmesh hashes exactly
+match the earlier Meta archive; the additional Van Gogh PLY hash is recorded
+in `runtime.lock.yaml`. The earlier 504/timeout is retained as diagnostic
+history, but the final Hugging Face route status is `pass`.
+
 The test-data blocker was resolved without a third-party mirror by using the
 official Meta v1.0 archive retained in Habitat's Git history:
 

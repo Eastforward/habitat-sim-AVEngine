@@ -76,8 +76,12 @@ test_assets:
   habitat_test_scenes:
     use: local_test_only
     preferred_source: "https://huggingface.co/datasets/ai-habitat/habitat_test_scenes.git"
-    preferred_source_status: blocked
-    preferred_source_reason: "after HF_ENDPOINT was unset, the local Git route returned HTTP 504 and official API/connection probes timed out or ended during TLS"
+    preferred_source_status: pass
+    preferred_source_commit: 910c783fb954da8497ea5f811b843a76590ddddc
+    preferred_source_observation: "initial official-route attempts returned HTTP 504, timed out, or ended during TLS; a later ls-remote and full shallow Git LFS clone passed with HF_ENDPOINT unset and Git LFS 3.7.1"
+    preferred_source_lfs_objects_checked_out: 4
+    preferred_source_extra_files:
+      van-gogh-room.mesh.ply: 2432f0eefe93737061bbde75580e36b0ab87c7602330bcf10813e047ee0bebbf
     fallback_source: "https://dl.fbaipublicfiles.com/habitat/habitat-test-scenes_v1.0.zip"
     fallback_source_owner: Meta
     archive_sha256: 072c053c00d8e49132e48837eea38f8b6cd19e3079c40fd705ffef12347d7302
@@ -173,7 +177,7 @@ verification:
   full_test_collection: pass
   full_test_collection_summary: "776 tests collected, 1 torch-dependent test skipped"
   habitat_test_scene_assets: pass
-  habitat_test_scene_huggingface_git_route: blocked
+  habitat_test_scene_huggingface_git_route: pass
   habitat_auxiliary_example_assets: pass
   habitat_full_test_suite: fail
   habitat_full_test_suite_initial_summary: "27 failed, 421 passed, 329 skipped, 26410 warnings in 796.57s"
