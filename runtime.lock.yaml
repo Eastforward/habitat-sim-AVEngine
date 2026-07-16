@@ -1,0 +1,138 @@
+schema_version: 1
+recorded_at: "2026-07-16"
+stage: M0
+
+runtime:
+  name: habitat-sim-AVEngine
+  origin: "git@github.com:Eastforward/habitat-sim-AVEngine.git"
+  branch: feature/habitat-native-runtime-foundation
+  source_baseline_commit: 57ee4941dc4765240f0f91f70b2c97a919bf9038
+  upstream:
+    repository: "https://github.com/facebookresearch/habitat-sim.git"
+    commit: 57ee4941dc4765240f0f91f70b2c97a919bf9038
+    release_tag: v0.3.4
+    release_tag_commit: 24dfda7a746037f7b6b63730a02e3d05a688fff0
+    relation_to_release_tag: immediate_child
+    repository_delta_from_release_tag: "README support-sunset notice only"
+    runtime_code_delta_from_release_tag: none
+    python_distribution_version: "0.3.3"
+  license:
+    spdx: MIT
+    file: LICENSE
+    snapshot: LICENSES/Habitat-Sim-MIT.txt
+    sha256: 2d4c3d00d67067461412a2d9a2f3f8b7b9cda62b3db501e4b6844ccf35c949aa
+  avengine_runtime_code_modifications: none
+
+audio_backend:
+  name: rlr-audio-propagation
+  repository: "https://github.com/facebookresearch/rlr-audio-propagation"
+  path: src/deps/rlr-audio-propagation
+  commit: 4fd446b4abb5c71fb7a232a083bbddd65f25fc6f
+  license:
+    spdx: CC-BY-NC-4.0
+    file: src/deps/rlr-audio-propagation/LICENSE
+    snapshot: LICENSES/RLR-CC-BY-NC-4.0.txt
+    sha256: a7950c0fed88e9a177617e3836e9dc0ae4f4a96e59b15c3706de38ace171aca4
+  binary_distribution:
+    platform: linux-x86_64
+    file: src/deps/rlr-audio-propagation/RLRAudioPropagationPkg/libs/linux/x64/libRLRAudioPropagation.so
+  current_habitat_adapter: deprecated_single_pair_cpp_wrapper
+  planned_adapter: modern_context_c_api
+  planned_adapter_status: not_implemented
+
+build_contract:
+  python: ">=3.9"
+  cmake: ">=3.15"
+  build_backend: "scikit-build-core>=0.10"
+  binding_generator: "pybind11>=2.10"
+  reference_profile:
+    operating_system: linux-x86_64
+    python: "3.12"
+    cmake: "3.27"
+    gui_viewers: false
+    bullet: true
+    audio: true
+
+observed_m0_environment:
+  operating_system: "Ubuntu 22.04; Linux 6.8.0-83-generic x86_64"
+  compiler: "g++ 11.4.0"
+  conda: "26.1.1"
+  environment_name: avengine-habitat-runtime
+  python: "3.12.13"
+  cmake: "3.27.9"
+  ninja: "1.13.2"
+  scikit_build_core: "1.0.3"
+  pybind11: "3.0.4"
+  numpy: "2.3.5"
+  numpy_quaternion: "2024.0.13"
+  pytest: "9.1.1"
+  gpu_count: 4
+  gpu: "NVIDIA GeForce RTX 4090 D"
+  nvidia_driver: "560.28.03"
+  build_cuda_enabled: false
+
+submodules:
+  - path: docs/m.css
+    commit: 0e5161ff17ebf3550bbc0cc99ef81ad7b7d8f80e
+  - path: src/deps/assimp
+    commit: c8dafe0d2887242285c0080c6cbbea8c1f1c8094
+  - path: src/deps/bullet3
+    commit: 2c204c49e56ed15ec5fcfa71d199ab6d6570b3f5
+  - path: src/deps/corrade
+    commit: 451284cddcdc91300a59a194a11728e8124cb664
+  - path: src/deps/corrade/toolchains
+    commit: 573f3d423e097739ebdf7fb32e72297d305b7a45
+  - path: src/deps/glfw
+    commit: 7b6aead9fb88b3623e3b3725ebb42670cbe4c579
+  - path: src/deps/magnum
+    commit: 70b0d76fcbb5d6d0fe43b3119446b0045fef64e5
+  - path: src/deps/magnum/toolchains
+    commit: 573f3d423e097739ebdf7fb32e72297d305b7a45
+  - path: src/deps/magnum-bindings
+    commit: 45811bb52e749677d5bc43d62b384ec546ed93bc
+  - path: src/deps/magnum-integration
+    commit: 6fca807891f05203fe5003275116b9854e918d87
+  - path: src/deps/magnum-integration/toolchains
+    commit: 573f3d423e097739ebdf7fb32e72297d305b7a45
+  - path: src/deps/magnum-plugins
+    commit: 393b7cb0c098a261a79dbba3230520e008b414a0
+  - path: src/deps/magnum-plugins/toolchains
+    commit: 573f3d423e097739ebdf7fb32e72297d305b7a45
+  - path: src/deps/openexr
+    commit: 68d9e1e17620cef00e59b43fa42c97fbcf90e72b
+  - path: src/deps/pybind11
+    commit: a2e59f0e7065404b44dfe92a28aca47ba1378dc4
+  - path: src/deps/rapidjson
+    commit: 73063f5002612c6bf64fe24f851cd5cc0d83eef9
+  - path: src/deps/rapidjson/thirdparty/gtest
+    commit: 0a439623f75c029912728d80cb7f1b8b48739ca4
+  - path: src/deps/recastnavigation
+    commit: 6dc1667f580357e8a2154c28b7867bea7e8ad3a7
+  - path: src/deps/rlr-audio-propagation
+    commit: 4fd446b4abb5c71fb7a232a083bbddd65f25fc6f
+  - path: src/deps/tinyobjloader
+    commit: e52dfdbecdf8893b161a65e508bc009746fa6042
+  - path: src/deps/zstd
+    commit: f8745da6ff1ad1e7bab384bd1f9d742439278e99
+
+verification:
+  source_baseline_matches_upstream: pass
+  recursive_submodules_initialized: pass
+  clean_headless_audio_build: pass
+  audio_enabled_import_with_quaternion_first: pass
+  direct_habitat_import_without_quaternion: fail
+  rlr_shared_library_resolution: pass
+  habitat_core_unit_subset: pass
+  habitat_core_unit_subset_summary: "163 passed, 2 skipped (CUDA), 1 warning"
+  selected_suite_with_scene_dependent_random_seed: fail
+  selected_suite_summary: "163 passed, 2 skipped, 1 failed: missing skokloster-castle.glb"
+  full_test_collection: fail
+  full_test_collection_reason: "exit 139 in test_snap_point.py while required habitat_test_scenes data was absent"
+  habitat_test_scene_assets: blocked
+  habitat_test_scene_assets_reason: "git-lfs absent and Hugging Face clone returned HTTP 504"
+  audio_sensor_canary: not_run
+  coordinate_canary: not_run
+  reset_canary: not_run
+  acoustic_material_canary: not_run
+  multi_source_canary: not_run
+  articulated_animal_canary: not_run

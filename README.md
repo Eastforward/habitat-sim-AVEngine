@@ -1,3 +1,28 @@
+## AVEngine Habitat-native runtime fork
+
+> [!IMPORTANT]
+> This repository is the **runtime fork** used by the AVEngine Habitat-native
+> dataset engine. The AVEngine pipeline, schemas, assets, episode generation,
+> and dataset registry live in the separate
+> [`AVEngine`](https://github.com/Eastforward/AVEngine)
+> repository. This fork owns only changes that must occur inside Habitat-Sim.
+>
+> The M0 source baseline is upstream Habitat-Sim commit
+> `57ee4941dc4765240f0f91f70b2c97a919bf9038`, with RLR Audio Propagation
+> pinned at `4fd446b4abb5c71fb7a232a083bbddd65f25fc6f`. At that baseline there are
+> **no AVEngine runtime-code modifications**. Audio modernization and
+> articulated-animal integration are plans, not implemented capabilities.
+>
+> Start with [UPSTREAM.md](UPSTREAM.md), [MODIFICATIONS.md](MODIFICATIONS.md),
+> [runtime.lock.yaml](runtime.lock.yaml), and
+> [docs/avengine/ARCHITECTURE.md](docs/avengine/ARCHITECTURE.md). Licensing and
+> citation obligations are summarized in
+> [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Preserved upstream README
+
 > [!WARNING]
 > **Beyond v0.3.4 this project is no longer receiving official active development or maintenance by Meta internal teams. Please feel free to continue forking and developing the software independently.**
 

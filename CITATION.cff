@@ -1,0 +1,81 @@
+cff-version: 1.2.0
+message: >-
+  Cite the AVEngine runtime snapshot, the relevant Habitat papers, and
+  SoundSpaces 2.0 when the RLR audio path contributes to the work.
+title: AVEngine Habitat-Native Runtime Fork
+type: software
+authors:
+  - name: Meta AI Research
+  - name: AVEngine contributors
+repository-code: "https://github.com/Eastforward/habitat-sim-AVEngine"
+url: "https://github.com/Eastforward/habitat-sim-AVEngine"
+version: M0-governance+source.57ee4941
+license: MIT
+identifiers:
+  - type: other
+    value: "57ee4941dc4765240f0f91f70b2c97a919bf9038"
+    description: Locked upstream Habitat-Sim source commit
+abstract: >-
+  A narrowly scoped Habitat-Sim runtime fork for the AVEngine Habitat-native
+  dataset engine. At M0 it adds governance and reproducibility metadata but no
+  AVEngine runtime-code modifications. The optional RLR audio submodule has a
+  separate CC BY-NC 4.0 license.
+keywords:
+  - embodied AI
+  - Habitat-Sim
+  - audiovisual datasets
+  - acoustic simulation
+references:
+  - type: conference-paper
+    title: "Habitat: A Platform for Embodied AI Research"
+    authors:
+      - family-names: Savva
+        given-names: Manolis
+      - family-names: Kadian
+        given-names: Abhishek
+      - family-names: Maksymets
+        given-names: Oleksandr
+      - family-names: Zhao
+        given-names: Yili
+      - family-names: Wijmans
+        given-names: Erik
+      - family-names: Jain
+        given-names: Bhavana
+      - family-names: Straub
+        given-names: Julian
+      - family-names: Liu
+        given-names: Jia
+      - family-names: Koltun
+        given-names: Vladlen
+      - family-names: Malik
+        given-names: Jitendra
+      - family-names: Parikh
+        given-names: Devi
+      - family-names: Batra
+        given-names: Dhruv
+    collection-title: Proceedings of the IEEE/CVF International Conference on Computer Vision
+    year: 2019
+    doi: 10.1109/ICCV.2019.00943
+  - type: conference-paper
+    title: "SoundSpaces 2.0: A Simulation Platform for Visual-Acoustic Learning"
+    authors:
+      - family-names: Chen
+        given-names: Changan
+      - family-names: Schissler
+        given-names: Carl
+      - family-names: Garg
+        given-names: Sanchit
+      - family-names: Kobernik
+        given-names: Philip
+      - family-names: Clegg
+        given-names: Alexander
+      - family-names: Calamia
+        given-names: Paul
+      - family-names: Batra
+        given-names: Dhruv
+      - family-names: Robinson
+        given-names: Philip W.
+      - family-names: Grauman
+        given-names: Kristen
+    collection-title: NeurIPS 2022 Datasets and Benchmarks Track
+    year: 2022
