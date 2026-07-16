@@ -1,7 +1,10 @@
 # Articulated-Animal Runtime Plan
 
-Status: M0 design. AVEngine-specific articulated-animal runtime support is not
-implemented.
+Status: M2 implementation in review. The existing articulated-object API is
+sufficient for explicit root/joint state application. One fork correction is
+implemented as an explicit opt-in for glTF skin/link frame alignment; formal
+canary qualification is pending human visual review of the hash-bound research
+candidate.
 
 ## Objective
 
@@ -44,21 +47,26 @@ Production dataset use requires the main repository's later M6
 Do not embed species-specific policy, asset paths, dataset splits, or registry
 rules in Habitat-Sim.
 
-## Discovery before implementation
+## Discovery result
 
-M2 begins with a capability probe against the locked upstream APIs:
+The M2 capability probe against the locked upstream APIs established that:
 
-1. load one canonical qualified animal through the existing articulated-object
-   manager;
-2. enumerate link/joint names and verify the package-to-runtime mapping;
-3. set the root transform and a known joint pose through public APIs;
-4. query the resulting world transform of the declared emitter attachment;
-5. render fixed-tick frames twice and compare deterministic outputs;
-6. reset/reload and verify identical state.
+1. a research-candidate skin can be loaded through the existing articulated-
+   object manager;
+2. link names, spherical joint offsets, root transforms, and exact joint
+   positions are addressable through public APIs;
+3. sensors can render a fixed state without stepping the simulation clock;
+4. semantic anchors can be resolved independently from the package's exact
+   forward kinematics; and
+5. stock `.glb` frame inference rotated only the skinned drawable hierarchy by
+   90 degrees relative to those links.
 
-If existing APIs pass these checks, keep the solution in the main repository.
-Only a demonstrated missing or incorrect runtime facility justifies code in
-this fork.
+The first four capabilities remain in the main repository. The fifth is the
+demonstrated runtime defect addressed by `M2-SKIN-FRAME-01`; it is deliberately
+not a species-specific adapter. The correction is enabled only by an
+articulated-object template whose `user_defined` object contains
+`avengine_native_gltf_skin_frame: true`. Missing, false, or incorrectly typed
+values preserve upstream behavior.
 
 ## Minimal target API, if needed
 
@@ -86,6 +94,11 @@ transform.
 Coordinate conversion must be explicit at repository boundaries. Known-vector
 and known-joint fixtures must detect axis permutation, handedness changes,
 quaternion-order mistakes, root/local confusion, and unit-scale mismatch.
+
+Because Habitat's resource manager caches render assets by filepath, the main
+repository must instantiate the opt-in animal in a fresh Simulator and must not
+reuse a filepath already loaded under a different frame contract. Its package
+compiler and capture preflight enforce that separation.
 
 ## Acceptance gates
 

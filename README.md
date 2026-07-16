@@ -7,11 +7,16 @@
 > [`AVEngine`](https://github.com/Eastforward/AVEngine)
 > repository. This fork owns only changes that must occur inside Habitat-Sim.
 >
-> The M0 source baseline is upstream Habitat-Sim commit
+> The source baseline is upstream Habitat-Sim commit
 > `57ee4941dc4765240f0f91f70b2c97a919bf9038`, with RLR Audio Propagation
-> pinned at `4fd446b4abb5c71fb7a232a083bbddd65f25fc6f`. At that baseline there are
-> **no AVEngine runtime-code modifications**. Audio modernization and
-> articulated-animal integration are plans, not implemented capabilities.
+> pinned at `4fd446b4abb5c71fb7a232a083bbddd65f25fc6f`. The M2 branch contains one
+> bounded, opt-in runtime correction: an articulated-object template that sets
+> `user_defined.avengine_native_gltf_skin_frame: true` keeps its skinned glTF
+> render asset in the native `+Y`-up frame so its mesh and links share a
+> coordinate system. The default path remains identical to upstream Habitat.
+> Deterministic state construction, qualification, capture, and QA remain in
+> the main AVEngine repository. The formal 75-frame animal canary is still
+> pending hash-bound human review; no audio modernization is claimed.
 >
 > Start with [UPSTREAM.md](UPSTREAM.md), [MODIFICATIONS.md](MODIFICATIONS.md),
 > [runtime.lock.yaml](runtime.lock.yaml), and

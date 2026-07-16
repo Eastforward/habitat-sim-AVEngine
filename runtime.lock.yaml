@@ -1,11 +1,11 @@
 schema_version: 1
 recorded_at: "2026-07-16"
-stage: M0
+stage: M2_research_candidate_review
 
 runtime:
   name: habitat-sim-AVEngine
   origin: "git@github.com:Eastforward/habitat-sim-AVEngine.git"
-  branch: feature/habitat-native-runtime-foundation
+  branch: feature/m2-articulated-dog-runtime
   source_baseline_commit: 57ee4941dc4765240f0f91f70b2c97a919bf9038
   upstream:
     repository: "https://github.com/facebookresearch/habitat-sim.git"
@@ -13,15 +13,22 @@ runtime:
     release_tag: v0.3.4
     release_tag_commit: 24dfda7a746037f7b6b63730a02e3d05a688fff0
     relation_to_release_tag: immediate_child
-    repository_delta_from_release_tag: "README support-sunset notice only"
-    runtime_code_delta_from_release_tag: none
+    repository_delta_from_release_tag: "AVEngine governance plus bounded M2 skinned-glTF frame correction"
+    runtime_code_delta_from_release_tag: "BulletPhysicsManager supports an explicit AO-template opt-in for the identity glTF skin frame; default behavior remains upstream-compatible"
     python_distribution_version: "0.3.3"
   license:
     spdx: MIT
     file: LICENSE
     snapshot: LICENSES/Habitat-Sim-MIT.txt
     sha256: 2d4c3d00d67067461412a2d9a2f3f8b7b9cda62b3db501e4b6844ccf35c949aa
-  avengine_runtime_code_modifications: none
+  avengine_runtime_code_modifications:
+    - id: M2-SKIN-FRAME-01
+      path: src/esp/physics/bullet/BulletPhysicsManager.cpp
+      scope: instantiateSkinnedModel
+      opt_in_config_key: user_defined.avengine_native_gltf_skin_frame
+      default_behavior: upstream
+      public_api_change: false
+      status: pass
 
 audio_backend:
   name: rlr-audio-propagation
@@ -185,8 +192,20 @@ verification:
   habitat_greedy_follower_binding_cases: fail
   habitat_greedy_follower_binding_summary: "21 failed, 1 warning in 76.63s; PyCapsule iterator returned NULL without setting an exception"
   audio_sensor_canary: not_run
+  editable_bullet_build_after_m2_skin_frame_fix: pass
+  editable_bullet_binding_sha256: 06079ce3a06053088e921a1852a98fba10a5409009f8502c44ed03f75dbd1211
+  upstream_skinned_articulated_object_regression: pass
+  upstream_skinned_articulated_object_regression_summary: "SimTest testArticulatedObjectSkinned cases 37/38: 0 errors out of 62 checks"
+  upstream_skinned_prism_golden_image_regression: pass
+  upstream_skinned_prism_golden_image_regression_summary: "default-path initial and posed images each matched the checked-in RGBA golden image exactly: max absolute error 0, mean absolute error 0, changed pixels 0"
+  avengine_native_gltf_skin_frame_opt_in_probe: pass
+  skinned_mesh_link_alignment_canary: pass
+  skinned_mesh_link_alignment_summary: "controlled projection: identity-link inside-silhouette fraction 0.4101 before -> 0.99954 after; mean link-to-silhouette distance 29.55 px before -> 0.00046 px after"
+  corrected_idle_walk_fixed_state_render: pass
+  corrected_idle_walk_fixed_state_render_summary: "Idle and Walk each rendered at 20 explicit samples; simulation world time remained unchanged; human gait review still pending"
   coordinate_canary: not_run
   reset_canary: not_run
   acoustic_material_canary: not_run
   multi_source_canary: not_run
   articulated_animal_canary: not_run
+  articulated_animal_canary_reason: "formal 75-frame canary requires a canary_qualified package; current dog is a research candidate pending hash-bound human visual review"

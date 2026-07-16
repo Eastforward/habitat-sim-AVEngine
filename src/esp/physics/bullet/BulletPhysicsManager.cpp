@@ -949,6 +949,24 @@ void BulletPhysicsManager::instantiateSkinnedModel(
     const std::string& lightSetupKey) {
   // load associated skinned mesh
   assets::AssetInfo assetInfo = assets::AssetInfo::fromPath(renderAssetPath);
+  // Preserve upstream frame inference unless an AO explicitly opts in to the
+  // AVEngine native glTF skin frame.  Some existing Habitat skinned assets are
+  // authored around the legacy MP3D-oriented GLB reframe, so changing all
+  // skinned assets would break their established behavior.  AVEngine packages
+  // whose URDF and skin share the same +Y-up bind pose set this user-defined
+  // boolean to keep their render hierarchy co-located with articulated links.
+  constexpr const char* kAvengineNativeGltfSkinFrame =
+      "avengine_native_gltf_skin_frame";
+  const auto userConfig = artObjAttributes->getUserConfigurationView();
+  const bool useNativeGltfSkinFrame =
+      userConfig != nullptr &&
+      userConfig->hasKeyToValOfType(
+          kAvengineNativeGltfSkinFrame,
+          core::config::ConfigValType::Boolean) &&
+      userConfig->get<bool>(kAvengineNativeGltfSkinFrame);
+  if (useNativeGltfSkinFrame) {
+    assetInfo.frame = geo::CoordinateFrame{};
+  }
   assetInfo.forceFlatShading = false;
   assetInfo.shaderTypeToUse = artObjAttributes->getShaderType();
   assets::RenderAssetInstanceCreationInfo creationInfo;
