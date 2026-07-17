@@ -240,9 +240,10 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
     assert (response.listener_id, response.source_id) == ("listener0", "source0")
     assert response.sample_rate == pytest.approx(44100.0)
     assert response.channel_count == 1
+    assert response.normalization == "not_applicable"
     assert response.coordinate_frame == "not_directional"
     assert response.layout_id == "rlr_mono_v1"
-    assert response.channel_labels == ["M"]
+    assert response.channel_labels == ["mono"]
     samples = response.samples
     assert samples.shape == (1, response.sample_count)
     assert samples.dtype == np.float32
@@ -434,9 +435,10 @@ def test_listener_layout_contracts_are_strict():
         2,
     )
     binaural = context.simulate_owned()[0]
+    assert binaural.normalization == "not_applicable"
     assert binaural.coordinate_frame == "listener_local"
     assert binaural.layout_id == "rlr_binaural_lr_v1"
-    assert binaural.channel_labels == ["L", "R"]
+    assert binaural.channel_labels == ["left", "right"]
 
 
 def test_multisource_foa_has_canonical_receipts_and_explicit_metadata():

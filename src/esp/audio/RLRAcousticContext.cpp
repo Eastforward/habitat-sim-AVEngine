@@ -554,9 +554,9 @@ std::vector<std::string> channelLabels(
     const std::size_t channelCount) {
   switch (layoutType) {
     case RLRChannelLayoutType::Mono:
-      return {"M"};
+      return {"mono"};
     case RLRChannelLayoutType::Binaural:
-      return {"L", "R"};
+      return {"left", "right"};
     case RLRChannelLayoutType::Ambisonics: {
       if (channelCount == 4) {
         // RLR's real ACN/N3D first-order basis in +X-right, +Y-up,
@@ -1840,7 +1840,7 @@ std::vector<RLROwnedIR> RLRAcousticContext::simulateOwned() {
                                                                   : "native";
       ir.normalization =
           listener.layoutType == RLRChannelLayoutType::Ambisonics ? "N3D"
-                                                                  : "none";
+                                                                  : "not_applicable";
       ir.coordinateFrame =
           listener.layoutType == RLRChannelLayoutType::Ambisonics
               ? "avengine_world"

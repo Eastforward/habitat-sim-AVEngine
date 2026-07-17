@@ -157,10 +157,11 @@ Ambisonics remain world-aligned: `+X` is right, `+Y` is up, and `+Z` is back
 Downstream binaural decoding must therefore apply the intended listener/head
 orientation explicitly and must record the HRTF used.
 
-Mono responses report native ordering, no normalization,
+Mono responses report `["mono"]`, `normalization == "not_applicable"`,
 `coordinate_frame == "not_directional"`, and
-`layout_id == "rlr_mono_v1"`. Binaural responses report native `[L, R]`
-labels, `coordinate_frame == "listener_local"`, and
+`layout_id == "rlr_mono_v1"`. Binaural responses report native
+`["left", "right"]` labels, `normalization == "not_applicable"`,
+`coordinate_frame == "listener_local"`, and
 `layout_id == "rlr_binaural_lr_v1"`. The adapter validates that RLR's returned
 channel count exactly matches the declared listener layout before copying
 samples.

@@ -298,10 +298,11 @@ void RLRAcousticContextTest::strictUploadProbeAndReadback() {
   CORRADE_COMPARE(impulseResponse.listenerId, "listener0");
   CORRADE_COMPARE(impulseResponse.sourceId, "source0");
   CORRADE_COMPARE(impulseResponse.channelCount, 1);
+  CORRADE_COMPARE(impulseResponse.normalization, "not_applicable");
   CORRADE_COMPARE(impulseResponse.coordinateFrame, "not_directional");
   CORRADE_COMPARE(impulseResponse.layoutId, "rlr_mono_v1");
   CORRADE_COMPARE(impulseResponse.channelLabels,
-                  (std::vector<std::string>{"M"}));
+                  (std::vector<std::string>{"mono"}));
   CORRADE_VERIFY(impulseResponse.sampleCount > 0);
   CORRADE_COMPARE(impulseResponse.samples.size(),
                   impulseResponse.sampleCount);
@@ -511,10 +512,11 @@ void RLRAcousticContextTest::strictConfigurationAndMaterialDatabase() {
                       RLRChannelLayoutType::Binaural, 2);
   const auto binaural = context.simulateOwned();
   CORRADE_COMPARE(binaural.size(), 1);
+  CORRADE_COMPARE(binaural[0].normalization, "not_applicable");
   CORRADE_COMPARE(binaural[0].coordinateFrame, "listener_local");
   CORRADE_COMPARE(binaural[0].layoutId, "rlr_binaural_lr_v1");
   CORRADE_COMPARE(binaural[0].channelLabels,
-                  (std::vector<std::string>{"L", "R"}));
+                  (std::vector<std::string>{"left", "right"}));
 }
 
 void RLRAcousticContextTest::strictMaterialLabels() {
