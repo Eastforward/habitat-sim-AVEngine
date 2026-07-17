@@ -55,14 +55,55 @@ exists yet.
 - Rollback: remove the opt-in branch in `instantiateSkinnedModel()`; callers
   can also omit or set the flag to `false` to recover upstream behavior.
 
+## M3-RLR-CONTEXT-01: explicit acoustic scene adapter
+
+- Milestone: M3 explicit acoustic scene and verified materials.
+- Affected API: `esp::audio::RLRAcousticContext` and the matching Python
+  `habitat_sim.RLRAcousticContext` surface documented in
+  [AVENGINE_ACOUSTIC_CONTEXT.md](docs/AVENGINE_ACOUSTIC_CONTEXT.md).
+- Behavior: an AVEngine-owned RAII adapter uses RLR's modern context C API,
+  strictly validates explicit object meshes, poses, per-triangle material
+  coverage, and exact material labels, then uploads the complete scene
+  transactionally from a byte-verified private material-database snapshot. A
+  single mutex serializes all native operations and state reads. It copies IR
+  storage immediately, rejects non-finite IR or first-hit data, canonicalizes
+  and byte-compares expected world geometry with the exact bytes of RLR's
+  private, owner-only OBJ snapshot before copying that snapshot to the caller
+  path, records exact successful per-material index-upload receipts, exposes
+  and byte-compares strictly parsed native coefficient blocks against resolved
+  database curves in object/upload order, exposes RLR ray/readback diagnostics,
+  and returns the actual per-channel files created by `RLRA_WriteIRMetrics`.
+- Compatibility: the adapter is compiled only with `BUILD_WITH_AUDIO`; the
+  stock Habitat `AudioSensor` remains unchanged. Non-audio Python builds expose
+  the capability flag and `None` placeholders. Existing callers are unaffected.
+- M4 boundary: stable named source/listener and all-pairs IR primitives exist
+  so M4 can build on them, but modern multi-source/listener qualification,
+  timeline integration, and M4 acceptance evidence are not part of this entry.
+- Licensing: no new dependency or license change; the already pinned RLR
+  submodule and its restrictions remain covered by `THIRD_PARTY_NOTICES.md`.
+- Verification: audio-enabled binding build/install `pass`; C++
+  `RLRAcousticContextTest` 8 cases `pass`; Python
+  `tests/test_avengine_acoustic_scene.py` 16 cases `pass`; Ruff, `py_compile`,
+  and `git diff --check` `pass`. Evidence covers exact upload receipts, actual
+  transformed OBJ bytes/hashes and material blocks, owned finite IR, finite
+  hit/miss ray results, strict coefficient parsing and tamper detection,
+  strict configuration/database/error paths, concurrent reset safety, reset,
+  and actual metrics output paths.
+- Known limitations: RLR ray simulation is stochastic, and the pinned binary
+  supports its documented Linux x86-64 target. Acoustic effects must be judged
+  statistically rather than by byte-identical IR hashes. Its OBJ readback has
+  six-decimal geometry precision and no per-face material-category IDs, so
+  material proof combines successful exact upload receipts, resolved database
+  bindings, material coefficient blocks, and assignment counts instead of
+  treating random OBJ vertex colors as authoritative face labels.
+- Rollback: remove the conditional adapter sources/bindings/tests and the
+  `habitat_sim.audio` exports; the stock `AudioSensor` path is independent.
+
 ## Planned changes are not modifications
 
 The following approved directions are still not implemented:
 
-- replace the deprecated RLR C++ wrapper with the modern context-based C API;
-- support multiple indexed sources and listeners with per-pair impulse
-  responses;
-- upload explicit object meshes with material categories;
+- qualify the modern named multi-source/listener surface against M4 gates;
 - fix and canary-test source-coordinate and reset-state hazards;
 - add a fork-level articulated-animal API only if the existing public AO API is
   later proven insufficient. M2 currently keeps deterministic state mapping in

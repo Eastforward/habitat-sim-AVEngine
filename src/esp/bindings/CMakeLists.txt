@@ -24,6 +24,7 @@ pybind11_add_module(
   habitat_sim_bindings
   Bindings.h
   Bindings.cpp
+  AudioPropagationBindings.cpp
   AttributesBindings.cpp
   AttributesManagersBindings.cpp
   ConfigBindings.cpp

@@ -225,6 +225,15 @@ target_include_directories(SemanticTest PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 corrade_add_test(SensorTest SensorTest.cpp LIBRARIES habitat_sim)
 
+if(BUILD_WITH_AUDIO)
+  corrade_add_test(
+    RLRAcousticContextTest RLRAcousticContextTest.cpp LIBRARIES habitat_sim
+  )
+  target_include_directories(
+    RLRAcousticContextTest PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+  )
+endif()
+
 corrade_add_test(
   SimTest
   SimTest.cpp

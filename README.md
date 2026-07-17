@@ -15,8 +15,13 @@
 > render asset in the native `+Y`-up frame so its mesh and links share a
 > coordinate system. The default path remains identical to upstream Habitat.
 > Deterministic state construction, qualification, capture, and QA remain in
-> the main AVEngine repository. The formal 75-frame animal canary is still
-> pending hash-bound human review; no audio modernization is claimed.
+> the main AVEngine repository. M2/M2.1's formal Beagle qualification and
+> hash-bound human review are complete; admitted-dataset canaries remain an M6
+> concern. The M3 branch also contains a tested,
+> modern context-based RLR adapter for explicit acoustic geometry and material
+> ingestion; see
+> [AVENGINE_ACOUSTIC_CONTEXT.md](docs/AVENGINE_ACOUSTIC_CONTEXT.md). Its named
+> source/listener primitives are only M4 groundwork: M4 is not yet claimed.
 >
 > Start with [UPSTREAM.md](UPSTREAM.md), [MODIFICATIONS.md](MODIFICATIONS.md),
 > [runtime.lock.yaml](runtime.lock.yaml), and

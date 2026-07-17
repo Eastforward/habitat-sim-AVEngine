@@ -51,6 +51,7 @@ PYBIND11_MODULE(habitat_sim_bindings, m) {
   esp::core::config::initConfigBindings(m);
   esp::core::initCoreBindings(m);
   esp::geo::initGeoBindings(m);
+  esp::audio::initAudioPropagationBindings(m);
 
   // To address circular references, we build certain class binding before
   // other bindings that reference it, and then complete its definition that

@@ -11,6 +11,11 @@
 
 namespace esp {
 
+namespace audio {
+/** Bind the AVEngine modern RLR context adapter (or disabled-build stubs). */
+void initAudioPropagationBindings(pybind11::module& m);
+}  // namespace audio
+
 namespace core {
 
 /**

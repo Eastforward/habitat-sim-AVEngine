@@ -13,6 +13,7 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
     import habitat_sim._ext.habitat_sim_bindings
     from habitat_sim import (
         agent,
+        audio,
         attributes,
         attributes_managers,
         geo,
@@ -61,6 +62,16 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
         cuda_enabled,
         stage_id,
     )
+    from habitat_sim.audio import (  # noqa: F401
+        RLRAcousticContext,
+        RLRChannelLayoutType,
+        RLRContextConfiguration,
+        RLRMaterialUploadReceipt,
+        RLROwnedIR,
+        RLRRayResult,
+        RLRSceneReadbackReport,
+        RLRSceneUploadReport,
+    )
     from habitat_sim.nav import (  # noqa: F401
         GreedyFollowerCodes,
         GreedyGeodesicFollower,
@@ -95,6 +106,7 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
 
     __all__ = [
         "agent",
+        "audio",
         "attributes",
         "attributes_managers",
         "metadata",
@@ -112,5 +124,13 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
         "simulator",
         "utils",
         "MapStringString",
+        "RLRAcousticContext",
+        "RLRChannelLayoutType",
+        "RLRContextConfiguration",
+        "RLRMaterialUploadReceipt",
+        "RLROwnedIR",
+        "RLRRayResult",
+        "RLRSceneReadbackReport",
+        "RLRSceneUploadReport",
         "registry",
     ]

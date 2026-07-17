@@ -474,6 +474,14 @@ set(
   sensor/AudioSensorStubs.h
 )
 
+if(BUILD_WITH_AUDIO)
+  set(
+    audio_SOURCES
+    audio/RLRAcousticContext.cpp
+    audio/RLRAcousticContext.h
+  )
+endif()
+
 if(BUILD_WITH_CUDA)
   list(APPEND sensor_SOURCES sensor/RedwoodNoiseModel.cpp sensor/RedwoodNoiseModel.h)
   # CUDA kernel sources
@@ -520,6 +528,7 @@ set(
   ${physics_SOURCES}
   ${nav_SOURCES}
   ${sensor_SOURCES}
+  ${audio_SOURCES}
   ${sim_SOURCES}
 )
 
