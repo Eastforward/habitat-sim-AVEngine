@@ -540,14 +540,39 @@ void validateObject(const RLRMeshObject& object,
   report.triangleCount += triangleCount;
 }
 
-std::size_t findNamedIndex(const std::vector<std::string>& ids,
-                           const std::string& id,
-                           const char* kind) {
-  const auto iterator = std::find(ids.begin(), ids.end(), id);
-  if (iterator == ids.end()) {
-    throw std::invalid_argument(std::string("unknown ") + kind + " ID: " + id);
+bool bytewiseIdLess(const std::string& left, const std::string& right) {
+  return std::lexicographical_compare(
+      left.begin(), left.end(), right.begin(), right.end(),
+      [](const char leftByte, const char rightByte) {
+        return static_cast<unsigned char>(leftByte) <
+               static_cast<unsigned char>(rightByte);
+      });
+}
+
+std::vector<std::string> channelLabels(
+    const RLRChannelLayoutType layoutType,
+    const std::size_t channelCount) {
+  switch (layoutType) {
+    case RLRChannelLayoutType::Mono:
+      return {"M"};
+    case RLRChannelLayoutType::Binaural:
+      return {"L", "R"};
+    case RLRChannelLayoutType::Ambisonics: {
+      if (channelCount == 4) {
+        // RLR's real ACN/N3D first-order basis in +X-right, +Y-up,
+        // +Z-back world coordinates. Samples are raw and world-aligned.
+        return {"W", "Y", "Z", "X"};
+      }
+      std::vector<std::string> result;
+      result.reserve(channelCount);
+      for (std::size_t channelIndex = 0; channelIndex < channelCount;
+           ++channelIndex) {
+        result.emplace_back("ACN" + std::to_string(channelIndex));
+      }
+      return result;
+    }
   }
-  return static_cast<std::size_t>(std::distance(ids.begin(), iterator));
+  throw std::invalid_argument("unknown listener channel layout type");
 }
 
 RLRA_Ray makeRay(const std::array<float, 3>& origin,
@@ -1300,8 +1325,9 @@ RLRSceneUploadReport RLRAcousticContext::loadAcousticScene(
   context_ = candidate.release();
   sceneLoaded_ = true;
   hasSimulated_ = false;
-  sourceIds_.clear();
-  listenerIds_.clear();
+  endpointsDirty_ = false;
+  sources_.clear();
+  listeners_.clear();
   materialUploadReceipts_ = report.materialUploadReceipts;
   expectedWorldGeometryCanonical_ = expectedGeometry.bytes;
   expectedWorldGeometrySha1_ = expectedGeometry.sha1;
@@ -1405,6 +1431,148 @@ RLRSceneReadbackReport RLRAcousticContext::writeSceneMeshOBJ(
   return report;
 }
 
+std::vector<std::size_t> RLRAcousticContext::canonicalSourceOrder() const {
+  std::vector<std::size_t> result;
+  result.reserve(sources_.size());
+  for (std::size_t index = 0; index < sources_.size(); ++index) {
+    result.emplace_back(index);
+  }
+  std::sort(result.begin(), result.end(),
+            [this](const std::size_t left, const std::size_t right) {
+              return bytewiseIdLess(sources_[left].sourceId,
+                                    sources_[right].sourceId);
+            });
+  return result;
+}
+
+std::vector<std::size_t> RLRAcousticContext::canonicalListenerOrder() const {
+  std::vector<std::size_t> result;
+  result.reserve(listeners_.size());
+  for (std::size_t index = 0; index < listeners_.size(); ++index) {
+    result.emplace_back(index);
+  }
+  std::sort(result.begin(), result.end(),
+            [this](const std::size_t left, const std::size_t right) {
+              return bytewiseIdLess(listeners_[left].listenerId,
+                                    listeners_[right].listenerId);
+            });
+  return result;
+}
+
+std::size_t RLRAcousticContext::findSourceRecord(
+    const std::string& sourceId) const {
+  const auto iterator =
+      std::find_if(sources_.begin(), sources_.end(),
+                   [&sourceId](const RLRSourceReceipt& receipt) {
+                     return receipt.sourceId == sourceId;
+                   });
+  if (iterator == sources_.end()) {
+    throw std::invalid_argument("unknown source ID: " + sourceId);
+  }
+  return static_cast<std::size_t>(std::distance(sources_.begin(), iterator));
+}
+
+std::size_t RLRAcousticContext::findListenerRecord(
+    const std::string& listenerId) const {
+  const auto iterator =
+      std::find_if(listeners_.begin(), listeners_.end(),
+                   [&listenerId](const RLRListenerReceipt& receipt) {
+                     return receipt.listenerId == listenerId;
+                   });
+  if (iterator == listeners_.end()) {
+    throw std::invalid_argument("unknown listener ID: " + listenerId);
+  }
+  return static_cast<std::size_t>(
+      std::distance(listeners_.begin(), iterator));
+}
+
+void RLRAcousticContext::refreshCanonicalEndpointIndices() {
+  const auto sourceOrder = canonicalSourceOrder();
+  for (std::size_t nativeIndex = 0; nativeIndex < sourceOrder.size();
+       ++nativeIndex) {
+    auto& receipt = sources_[sourceOrder[nativeIndex]];
+    receipt.nativeIndex = nativeIndex;
+    receipt.nativeRealized = !endpointsDirty_;
+  }
+  const auto listenerOrder = canonicalListenerOrder();
+  for (std::size_t nativeIndex = 0; nativeIndex < listenerOrder.size();
+       ++nativeIndex) {
+    auto& receipt = listeners_[listenerOrder[nativeIndex]];
+    receipt.nativeIndex = nativeIndex;
+    receipt.nativeRealized = !endpointsDirty_;
+  }
+}
+
+void RLRAcousticContext::realizeEndpoints() {
+  if (!endpointsDirty_) {
+    return;
+  }
+
+  try {
+    checkRlr(RLRA_ClearSources(context_), "RLRA_ClearSources");
+    checkRlr(RLRA_ClearListeners(context_), "RLRA_ClearListeners");
+
+    const auto sourceOrder = canonicalSourceOrder();
+    for (std::size_t nativeIndex = 0; nativeIndex < sourceOrder.size();
+         ++nativeIndex) {
+      const auto& source = sources_[sourceOrder[nativeIndex]];
+      checkRlr(RLRA_AddSource(context_),
+               "RLRA_AddSource(" + source.sourceId + ")");
+      if (RLRA_GetSourceCount(context_) != nativeIndex + 1) {
+        throw std::runtime_error(
+            "RLR assigned an unexpected canonical source index");
+      }
+      checkRlr(RLRA_SetSourcePosition(context_, nativeIndex,
+                                      source.position.data()),
+               "RLRA_SetSourcePosition(" + source.sourceId + ")");
+      checkRlr(RLRA_SetSourceRadius(context_, nativeIndex, source.radius),
+               "RLRA_SetSourceRadius(" + source.sourceId + ")");
+    }
+
+    const auto listenerOrder = canonicalListenerOrder();
+    for (std::size_t nativeIndex = 0; nativeIndex < listenerOrder.size();
+         ++nativeIndex) {
+      const auto& listener = listeners_[listenerOrder[nativeIndex]];
+      RLRA_ChannelLayout layout{};
+      layout.channelCount = listener.channelCount;
+      layout.type = static_cast<RLRA_ChannelLayoutType>(listener.layoutType);
+      checkRlr(RLRA_AddListener(context_, &layout),
+               "RLRA_AddListener(" + listener.listenerId + ")");
+      if (RLRA_GetListenerCount(context_) != nativeIndex + 1) {
+        throw std::runtime_error(
+            "RLR assigned an unexpected canonical listener index");
+      }
+      checkRlr(RLRA_SetListenerPosition(context_, nativeIndex,
+                                        listener.position.data()),
+               "RLRA_SetListenerPosition(" + listener.listenerId + ")");
+      checkRlr(RLRA_SetListenerOrientationQuaternion(
+                   context_, nativeIndex, listener.orientationWxyz.data()),
+               "RLRA_SetListenerOrientationQuaternion(" +
+                   listener.listenerId + ")");
+      checkRlr(RLRA_SetListenerRadius(context_, nativeIndex, listener.radius),
+               "RLRA_SetListenerRadius(" + listener.listenerId + ")");
+      if (!listener.hrtfFilePath.empty()) {
+        checkRlr(RLRA_SetListenerHRTF(context_, nativeIndex,
+                                      listener.hrtfFilePath.c_str()),
+                 "RLRA_SetListenerHRTF(" + listener.listenerId + ")");
+      }
+    }
+  } catch (...) {
+    // Leave the logical receipts intact. A later simulation can retry the
+    // complete canonical realization rather than exposing a partial mapping.
+    RLRA_ClearSources(context_);
+    RLRA_ClearListeners(context_);
+    endpointsDirty_ = true;
+    hasSimulated_ = false;
+    refreshCanonicalEndpointIndices();
+    throw;
+  }
+
+  endpointsDirty_ = false;
+  hasSimulated_ = false;
+  refreshCanonicalEndpointIndices();
+}
+
 std::size_t RLRAcousticContext::addSource(
     const std::string& sourceId,
     const std::array<float, 3>& position,
@@ -1414,8 +1582,10 @@ std::size_t RLRAcousticContext::addSource(
     throw std::logic_error("an acoustic scene must be loaded first");
   }
   if (sourceId.empty() ||
-      std::find(sourceIds_.begin(), sourceIds_.end(), sourceId) !=
-          sourceIds_.end()) {
+      std::any_of(sources_.begin(), sources_.end(),
+                  [&sourceId](const RLRSourceReceipt& receipt) {
+                    return receipt.sourceId == sourceId;
+                  })) {
     throw std::invalid_argument("source IDs must be non-empty and unique: " +
                                 sourceId);
   }
@@ -1424,22 +1594,15 @@ std::size_t RLRAcousticContext::addSource(
     throw std::invalid_argument("source radius must be finite and non-negative");
   }
 
-  const std::size_t index = sourceIds_.size();
-  try {
-    checkRlr(RLRA_AddSource(context_), "RLRA_AddSource(" + sourceId + ")");
-    checkRlr(RLRA_SetSourcePosition(context_, index, position.data()),
-             "RLRA_SetSourcePosition(" + sourceId + ")");
-    checkRlr(RLRA_SetSourceRadius(context_, index, radius),
-             "RLRA_SetSourceRadius(" + sourceId + ")");
-  } catch (...) {
-    RLRA_ClearSources(context_);
-    sourceIds_.clear();
-    hasSimulated_ = false;
-    throw;
-  }
-  sourceIds_.emplace_back(sourceId);
+  RLRSourceReceipt receipt;
+  receipt.sourceId = sourceId;
+  receipt.position = position;
+  receipt.radius = radius;
+  sources_.emplace_back(std::move(receipt));
+  endpointsDirty_ = true;
   hasSimulated_ = false;
-  return index;
+  refreshCanonicalEndpointIndices();
+  return sources_.back().nativeIndex;
 }
 
 std::size_t RLRAcousticContext::addListener(
@@ -1455,8 +1618,10 @@ std::size_t RLRAcousticContext::addListener(
     throw std::logic_error("an acoustic scene must be loaded first");
   }
   if (listenerId.empty() ||
-      std::find(listenerIds_.begin(), listenerIds_.end(), listenerId) !=
-          listenerIds_.end()) {
+      std::any_of(listeners_.begin(), listeners_.end(),
+                  [&listenerId](const RLRListenerReceipt& receipt) {
+                    return receipt.listenerId == listenerId;
+                  })) {
     throw std::invalid_argument(
         "listener IDs must be non-empty and unique: " + listenerId);
   }
@@ -1500,33 +1665,126 @@ std::size_t RLRAcousticContext::addListener(
         "an HRTF file requires a binaural listener layout");
   }
 
-  const std::size_t index = listenerIds_.size();
-  RLRA_ChannelLayout layout{};
-  layout.channelCount = channelCount;
-  layout.type = static_cast<RLRA_ChannelLayoutType>(layoutType);
-  try {
-    checkRlr(RLRA_AddListener(context_, &layout),
-             "RLRA_AddListener(" + listenerId + ")");
-    checkRlr(RLRA_SetListenerPosition(context_, index, position.data()),
-             "RLRA_SetListenerPosition(" + listenerId + ")");
-    checkRlr(RLRA_SetListenerOrientationQuaternion(
-                 context_, index, orientationWxyz.data()),
-             "RLRA_SetListenerOrientationQuaternion(" + listenerId + ")");
-    checkRlr(RLRA_SetListenerRadius(context_, index, radius),
-             "RLRA_SetListenerRadius(" + listenerId + ")");
-    if (!hrtfFilePath.empty()) {
-      checkRlr(RLRA_SetListenerHRTF(context_, index, hrtfFilePath.c_str()),
-               "RLRA_SetListenerHRTF(" + listenerId + ")");
-    }
-  } catch (...) {
-    RLRA_ClearListeners(context_);
-    listenerIds_.clear();
-    hasSimulated_ = false;
-    throw;
-  }
-  listenerIds_.emplace_back(listenerId);
+  RLRListenerReceipt receipt;
+  receipt.listenerId = listenerId;
+  receipt.position = position;
+  receipt.orientationWxyz = orientationWxyz;
+  receipt.layoutType = layoutType;
+  receipt.channelCount = channelCount;
+  receipt.radius = radius;
+  receipt.hrtfFilePath = hrtfFilePath;
+  listeners_.emplace_back(std::move(receipt));
+  endpointsDirty_ = true;
   hasSimulated_ = false;
-  return index;
+  refreshCanonicalEndpointIndices();
+  return listeners_.back().nativeIndex;
+}
+
+void RLRAcousticContext::setSourcePosition(
+    const std::string& sourceId,
+    const std::array<float, 3>& position) {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  if (!sceneLoaded_) {
+    throw std::logic_error("an acoustic scene must be loaded first");
+  }
+  requireFinite(position, "source position");
+  auto& source = sources_[findSourceRecord(sourceId)];
+  if (!endpointsDirty_) {
+    try {
+      checkRlr(RLRA_SetSourcePosition(context_, source.nativeIndex,
+                                      position.data()),
+               "RLRA_SetSourcePosition(" + sourceId + ")");
+    } catch (...) {
+      endpointsDirty_ = true;
+      hasSimulated_ = false;
+      refreshCanonicalEndpointIndices();
+      throw;
+    }
+  }
+  source.position = position;
+  hasSimulated_ = false;
+}
+
+void RLRAcousticContext::setSourceRadius(const std::string& sourceId,
+                                         const float radius) {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  if (!sceneLoaded_) {
+    throw std::logic_error("an acoustic scene must be loaded first");
+  }
+  if (!isFinite(radius) || radius < 0.0f) {
+    throw std::invalid_argument("source radius must be finite and non-negative");
+  }
+  auto& source = sources_[findSourceRecord(sourceId)];
+  if (!endpointsDirty_) {
+    try {
+      checkRlr(RLRA_SetSourceRadius(context_, source.nativeIndex, radius),
+               "RLRA_SetSourceRadius(" + sourceId + ")");
+    } catch (...) {
+      endpointsDirty_ = true;
+      hasSimulated_ = false;
+      refreshCanonicalEndpointIndices();
+      throw;
+    }
+  }
+  source.radius = radius;
+  hasSimulated_ = false;
+}
+
+void RLRAcousticContext::setListenerPose(
+    const std::string& listenerId,
+    const std::array<float, 3>& position,
+    const std::array<float, 4>& orientationWxyz) {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  if (!sceneLoaded_) {
+    throw std::logic_error("an acoustic scene must be loaded first");
+  }
+  requireFinite(position, "listener position");
+  validateQuaternion(orientationWxyz, "listener orientation_wxyz");
+  auto& listener = listeners_[findListenerRecord(listenerId)];
+  if (!endpointsDirty_) {
+    try {
+      checkRlr(RLRA_SetListenerPosition(context_, listener.nativeIndex,
+                                        position.data()),
+               "RLRA_SetListenerPosition(" + listenerId + ")");
+      checkRlr(RLRA_SetListenerOrientationQuaternion(
+                   context_, listener.nativeIndex, orientationWxyz.data()),
+               "RLRA_SetListenerOrientationQuaternion(" + listenerId + ")");
+    } catch (...) {
+      endpointsDirty_ = true;
+      hasSimulated_ = false;
+      refreshCanonicalEndpointIndices();
+      throw;
+    }
+  }
+  listener.position = position;
+  listener.orientationWxyz = orientationWxyz;
+  hasSimulated_ = false;
+}
+
+void RLRAcousticContext::setListenerRadius(const std::string& listenerId,
+                                           const float radius) {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  if (!sceneLoaded_) {
+    throw std::logic_error("an acoustic scene must be loaded first");
+  }
+  if (!isFinite(radius) || radius < 0.0f) {
+    throw std::invalid_argument(
+        "listener radius must be finite and non-negative");
+  }
+  auto& listener = listeners_[findListenerRecord(listenerId)];
+  if (!endpointsDirty_) {
+    try {
+      checkRlr(RLRA_SetListenerRadius(context_, listener.nativeIndex, radius),
+               "RLRA_SetListenerRadius(" + listenerId + ")");
+    } catch (...) {
+      endpointsDirty_ = true;
+      hasSimulated_ = false;
+      refreshCanonicalEndpointIndices();
+      throw;
+    }
+  }
+  listener.radius = radius;
+  hasSimulated_ = false;
 }
 
 std::vector<RLROwnedIR> RLRAcousticContext::simulateOwned() {
@@ -1534,35 +1792,75 @@ std::vector<RLROwnedIR> RLRAcousticContext::simulateOwned() {
   if (!sceneLoaded_) {
     throw std::logic_error("an acoustic scene must be loaded first");
   }
-  if (sourceIds_.empty() || listenerIds_.empty()) {
+  if (sources_.empty() || listeners_.empty()) {
     throw std::logic_error(
         "at least one named source and listener are required");
   }
+  realizeEndpoints();
+  hasSimulated_ = false;
   checkRlr(RLRA_Simulate(context_), "RLRA_Simulate");
 
-  const std::size_t expectedCount = sourceIds_.size() * listenerIds_.size();
+  const std::size_t expectedCount = sources_.size() * listeners_.size();
   if (RLRA_GetIRCount(context_) != expectedCount) {
     throw std::runtime_error("RLR returned an unexpected IR pair count");
   }
   std::vector<RLROwnedIR> result;
   result.reserve(expectedCount);
-  for (std::size_t listenerIndex = 0; listenerIndex < listenerIds_.size();
+  const auto listenerOrder = canonicalListenerOrder();
+  const auto sourceOrder = canonicalSourceOrder();
+  for (std::size_t listenerIndex = 0; listenerIndex < listenerOrder.size();
        ++listenerIndex) {
-    for (std::size_t sourceIndex = 0; sourceIndex < sourceIds_.size();
+    const auto& listener = listeners_[listenerOrder[listenerIndex]];
+    for (std::size_t sourceIndex = 0; sourceIndex < sourceOrder.size();
          ++sourceIndex) {
+      const auto& source = sources_[sourceOrder[sourceIndex]];
       RLROwnedIR ir;
-      ir.listenerId = listenerIds_[listenerIndex];
-      ir.sourceId = sourceIds_[sourceIndex];
+      ir.listenerId = listener.listenerId;
+      ir.sourceId = source.sourceId;
+      ir.listenerNativeIndex = listenerIndex;
+      ir.sourceNativeIndex = sourceIndex;
       ir.sampleRate = configuration_.sampleRate;
       ir.channelCount =
           RLRA_GetIRChannelCount(context_, listenerIndex, sourceIndex);
       ir.sampleCount =
           RLRA_GetIRSampleCount(context_, listenerIndex, sourceIndex);
+      if (ir.channelCount != listener.channelCount) {
+        throw std::runtime_error(
+            "RLR returned a channel count that does not match listener '" +
+            listener.listenerId + "'");
+      }
       if (ir.channelCount == 0 || ir.sampleCount == 0) {
         throw std::runtime_error("RLR returned an empty IR for listener '" +
                                  ir.listenerId + "' and source '" +
                                  ir.sourceId + "'");
       }
+      ir.layoutType = listener.layoutType;
+      ir.channelOrdering =
+          listener.layoutType == RLRChannelLayoutType::Ambisonics ? "ACN"
+                                                                  : "native";
+      ir.normalization =
+          listener.layoutType == RLRChannelLayoutType::Ambisonics ? "N3D"
+                                                                  : "none";
+      ir.coordinateFrame =
+          listener.layoutType == RLRChannelLayoutType::Ambisonics
+              ? "avengine_world"
+              : (listener.layoutType == RLRChannelLayoutType::Binaural
+                     ? "listener_local"
+                     : "not_directional");
+      if (listener.layoutType == RLRChannelLayoutType::Ambisonics) {
+        ir.ambisonicOrder = static_cast<std::size_t>(
+            std::llround(std::sqrt(static_cast<double>(ir.channelCount)))) -
+                            1;
+        ir.layoutId = ir.ambisonicOrder == 1
+                          ? "rlr_foa_acn_n3d_world_v1"
+                          : "rlr_ambisonics_acn_n3d_world_order" +
+                                std::to_string(ir.ambisonicOrder) + "_v1";
+      } else if (listener.layoutType == RLRChannelLayoutType::Binaural) {
+        ir.layoutId = "rlr_binaural_lr_v1";
+      } else {
+        ir.layoutId = "rlr_mono_v1";
+      }
+      ir.channelLabels = channelLabels(listener.layoutType, ir.channelCount);
       ir.samples.reserve(ir.channelCount * ir.sampleCount);
       for (std::size_t channelIndex = 0; channelIndex < ir.channelCount;
            ++channelIndex) {
@@ -1657,9 +1955,9 @@ std::vector<std::string> RLRAcousticContext::writeIRMetrics(
     throw std::invalid_argument("IR metrics output prefix must not be empty");
   }
   const std::size_t listenerIndex =
-      findNamedIndex(listenerIds_, listenerId, "listener");
+      listeners_[findListenerRecord(listenerId)].nativeIndex;
   const std::size_t sourceIndex =
-      findNamedIndex(sourceIds_, sourceId, "source");
+      sources_[findSourceRecord(sourceId)].nativeIndex;
   checkRlr(RLRA_WriteIRMetrics(context_, listenerIndex, sourceIndex,
                                outputPathPrefix.c_str()),
            "RLRA_WriteIRMetrics");
@@ -1690,8 +1988,9 @@ void RLRAcousticContext::reset() {
   context_ = candidate.release();
   sceneLoaded_ = false;
   hasSimulated_ = false;
-  sourceIds_.clear();
-  listenerIds_.clear();
+  endpointsDirty_ = false;
+  sources_.clear();
+  listeners_.clear();
   materialUploadReceipts_.clear();
   expectedWorldGeometryCanonical_.clear();
   expectedWorldGeometrySha1_.clear();
@@ -1714,12 +2013,44 @@ std::size_t RLRAcousticContext::objectCount() const {
 
 std::size_t RLRAcousticContext::sourceCount() const {
   const std::lock_guard<std::mutex> lock{mutex_};
-  return context_ ? RLRA_GetSourceCount(context_) : 0;
+  return sources_.size();
 }
 
 std::size_t RLRAcousticContext::listenerCount() const {
   const std::lock_guard<std::mutex> lock{mutex_};
-  return context_ ? RLRA_GetListenerCount(context_) : 0;
+  return listeners_.size();
+}
+
+std::size_t RLRAcousticContext::sourceIndex(
+    const std::string& sourceId) const {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  return sources_[findSourceRecord(sourceId)].nativeIndex;
+}
+
+std::size_t RLRAcousticContext::listenerIndex(
+    const std::string& listenerId) const {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  return listeners_[findListenerRecord(listenerId)].nativeIndex;
+}
+
+std::vector<RLRSourceReceipt> RLRAcousticContext::sourceReceipts() const {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  std::vector<RLRSourceReceipt> result;
+  result.reserve(sources_.size());
+  for (const std::size_t recordIndex : canonicalSourceOrder()) {
+    result.emplace_back(sources_[recordIndex]);
+  }
+  return result;
+}
+
+std::vector<RLRListenerReceipt> RLRAcousticContext::listenerReceipts() const {
+  const std::lock_guard<std::mutex> lock{mutex_};
+  std::vector<RLRListenerReceipt> result;
+  result.reserve(listeners_.size());
+  for (const std::size_t recordIndex : canonicalListenerOrder()) {
+    result.emplace_back(listeners_[recordIndex]);
+  }
+  return result;
 }
 
 RLRContextConfiguration RLRAcousticContext::configuration() const {

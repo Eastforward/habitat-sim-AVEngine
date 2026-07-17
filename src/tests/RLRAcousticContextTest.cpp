@@ -27,6 +27,7 @@ using esp::audio::RLRAcousticContext;
 using esp::audio::RLRChannelLayoutType;
 using esp::audio::RLRContextConfiguration;
 using esp::audio::RLRMeshObject;
+using esp::audio::RLROwnedIR;
 
 namespace {
 
@@ -77,6 +78,42 @@ RLRContextConfiguration quickConfiguration() {
   return configuration;
 }
 
+RLRContextConfiguration directOnlyConfiguration() {
+  RLRContextConfiguration configuration = quickConfiguration();
+  configuration.indirect = false;
+  configuration.temporalCoherence = false;
+  return configuration;
+}
+
+const RLROwnedIR& findIR(const std::vector<RLROwnedIR>& responses,
+                         const std::string& sourceId) {
+  const auto iterator =
+      std::find_if(responses.begin(), responses.end(),
+                   [&sourceId](const RLROwnedIR& response) {
+                     return response.sourceId == sourceId;
+                   });
+  if (iterator == responses.end()) {
+    throw std::runtime_error("test could not find source IR: " + sourceId);
+  }
+  return *iterator;
+}
+
+std::vector<RLROwnedIR> simulateTwoSourceFOA(const bool reverseAddOrder) {
+  RLRAcousticContext context{quickConfiguration()};
+  context.loadAcousticScene(materialDatabasePath(), kCategories, {makeCube()});
+  if (reverseAddOrder) {
+    context.addSource("source_b", {{-0.65f, 0.15f, 0.2f}});
+    context.addSource("source_a", {{0.75f, -0.1f, -0.15f}});
+  } else {
+    context.addSource("source_a", {{0.75f, -0.1f, -0.15f}});
+    context.addSource("source_b", {{-0.65f, 0.15f, 0.2f}});
+  }
+  context.addListener("listener", {{0.0f, 0.0f, 0.0f}},
+                      {{1.0f, 0.0f, 0.0f, 0.0f}},
+                      RLRChannelLayoutType::Ambisonics, 4);
+  return context.simulateOwned();
+}
+
 std::size_t countOccurrences(const std::string& text,
                              const std::string& needle) {
   std::size_t count = 0;
@@ -95,6 +132,11 @@ struct RLRAcousticContextTest : Cr::TestSuite::Tester {
   void multiObjectReadbackBlocks();
   void strictConfigurationAndMaterialDatabase();
   void strictMaterialLabels();
+  void multiSourceFOAAndCanonicalReceipts();
+  void fullIndirectSourceOrderInvariant();
+  void endpointUpdatesPreserveIdentity();
+  void resetRestoresFreshSimulationSequence();
+  void foaAxisConvention();
   void concurrentResetAndNativeOperations();
   void rejectUnknownMaterial();
   void rejectIncompleteTriangleCoverage();
@@ -106,6 +148,11 @@ RLRAcousticContextTest::RLRAcousticContextTest() {
             &RLRAcousticContextTest::multiObjectReadbackBlocks,
             &RLRAcousticContextTest::strictConfigurationAndMaterialDatabase,
             &RLRAcousticContextTest::strictMaterialLabels,
+            &RLRAcousticContextTest::multiSourceFOAAndCanonicalReceipts,
+            &RLRAcousticContextTest::fullIndirectSourceOrderInvariant,
+            &RLRAcousticContextTest::endpointUpdatesPreserveIdentity,
+            &RLRAcousticContextTest::resetRestoresFreshSimulationSequence,
+            &RLRAcousticContextTest::foaAxisConvention,
             &RLRAcousticContextTest::concurrentResetAndNativeOperations,
             &RLRAcousticContextTest::rejectUnknownMaterial,
             &RLRAcousticContextTest::rejectIncompleteTriangleCoverage});
@@ -251,6 +298,10 @@ void RLRAcousticContextTest::strictUploadProbeAndReadback() {
   CORRADE_COMPARE(impulseResponse.listenerId, "listener0");
   CORRADE_COMPARE(impulseResponse.sourceId, "source0");
   CORRADE_COMPARE(impulseResponse.channelCount, 1);
+  CORRADE_COMPARE(impulseResponse.coordinateFrame, "not_directional");
+  CORRADE_COMPARE(impulseResponse.layoutId, "rlr_mono_v1");
+  CORRADE_COMPARE(impulseResponse.channelLabels,
+                  (std::vector<std::string>{"M"}));
   CORRADE_VERIFY(impulseResponse.sampleCount > 0);
   CORRADE_COMPARE(impulseResponse.samples.size(),
                   impulseResponse.sampleCount);
@@ -453,6 +504,17 @@ void RLRAcousticContextTest::strictConfigurationAndMaterialDatabase() {
     rejected = true;
   }
   CORRADE_VERIFY(rejected);
+
+  context.addSource("binaural_source", {{0.5f, 0.0f, 0.0f}});
+  context.addListener("binaural_listener", {{0.0f, 0.0f, 0.0f}},
+                      {{1.0f, 0.0f, 0.0f, 0.0f}},
+                      RLRChannelLayoutType::Binaural, 2);
+  const auto binaural = context.simulateOwned();
+  CORRADE_COMPARE(binaural.size(), 1);
+  CORRADE_COMPARE(binaural[0].coordinateFrame, "listener_local");
+  CORRADE_COMPARE(binaural[0].layoutId, "rlr_binaural_lr_v1");
+  CORRADE_COMPARE(binaural[0].channelLabels,
+                  (std::vector<std::string>{"L", "R"}));
 }
 
 void RLRAcousticContextTest::strictMaterialLabels() {
@@ -510,6 +572,199 @@ void RLRAcousticContextTest::strictMaterialLabels() {
   CORRADE_VERIFY(rejectedWith(uppercasePath,
                               database("[\"WALL\"]", ""),
                               "lowercase"));
+}
+
+void RLRAcousticContextTest::multiSourceFOAAndCanonicalReceipts() {
+  RLRAcousticContext context{quickConfiguration()};
+  context.loadAcousticScene(materialDatabasePath(), kCategories, {makeCube()});
+  context.addSource("source_b", {{-0.65f, 0.15f, 0.2f}}, 0.02f);
+  context.addSource("source_a", {{0.75f, -0.1f, -0.15f}});
+  context.addListener("listener", {{0.0f, 0.0f, 0.0f}},
+                      {{1.0f, 0.0f, 0.0f, 0.0f}},
+                      RLRChannelLayoutType::Ambisonics, 4, 0.1f);
+
+  CORRADE_COMPARE(context.sourceCount(), 2);
+  CORRADE_COMPARE(context.listenerCount(), 1);
+  CORRADE_COMPARE(context.sourceIndex("source_a"), 0);
+  CORRADE_COMPARE(context.sourceIndex("source_b"), 1);
+  const auto pendingSources = context.sourceReceipts();
+  CORRADE_COMPARE(pendingSources.size(), 2);
+  CORRADE_COMPARE(pendingSources[0].sourceId, "source_a");
+  CORRADE_COMPARE(pendingSources[0].nativeIndex, 0);
+  CORRADE_VERIFY(!pendingSources[0].nativeRealized);
+  CORRADE_COMPARE(pendingSources[1].sourceId, "source_b");
+  CORRADE_COMPARE(pendingSources[1].nativeIndex, 1);
+  CORRADE_VERIFY(!pendingSources[1].nativeRealized);
+  const auto pendingListeners = context.listenerReceipts();
+  CORRADE_COMPARE(pendingListeners.size(), 1);
+  CORRADE_COMPARE(pendingListeners[0].listenerId, "listener");
+  CORRADE_VERIFY(!pendingListeners[0].nativeRealized);
+
+  const auto responses = context.simulateOwned();
+  CORRADE_COMPARE(responses.size(), 2);
+  CORRADE_COMPARE(responses[0].sourceId, "source_a");
+  CORRADE_COMPARE(responses[1].sourceId, "source_b");
+  for (std::size_t sourceIndex = 0; sourceIndex < responses.size();
+       ++sourceIndex) {
+    const auto& response = responses[sourceIndex];
+    CORRADE_COMPARE(response.listenerId, "listener");
+    CORRADE_COMPARE(response.listenerNativeIndex, 0);
+    CORRADE_COMPARE(response.sourceNativeIndex, sourceIndex);
+    CORRADE_VERIFY(response.layoutType ==
+                   RLRChannelLayoutType::Ambisonics);
+    CORRADE_COMPARE(response.channelCount, 4);
+    CORRADE_COMPARE(response.ambisonicOrder, 1);
+    CORRADE_COMPARE(response.channelOrdering, "ACN");
+    CORRADE_COMPARE(response.normalization, "N3D");
+    CORRADE_COMPARE(response.coordinateFrame, "avengine_world");
+    CORRADE_COMPARE(response.layoutId, "rlr_foa_acn_n3d_world_v1");
+    CORRADE_COMPARE(response.channelLabels,
+                    (std::vector<std::string>{"W", "Y", "Z", "X"}));
+    CORRADE_COMPARE(response.samples.size(), 4 * response.sampleCount);
+    CORRADE_VERIFY(std::all_of(response.samples.begin(), response.samples.end(),
+                               [](const float value) {
+                                 return std::isfinite(value);
+                               }));
+    CORRADE_VERIFY(std::any_of(response.samples.begin(), response.samples.end(),
+                               [](const float value) {
+                                 return value != 0.0f;
+                               }));
+  }
+  const auto realizedSources = context.sourceReceipts();
+  CORRADE_VERIFY(realizedSources[0].nativeRealized);
+  CORRADE_VERIFY(realizedSources[1].nativeRealized);
+  CORRADE_VERIFY(context.listenerReceipts()[0].nativeRealized);
+}
+
+void RLRAcousticContextTest::fullIndirectSourceOrderInvariant() {
+  const auto reverseOrder = simulateTwoSourceFOA(true);
+  const auto canonicalOrder = simulateTwoSourceFOA(false);
+  CORRADE_COMPARE(reverseOrder.size(), canonicalOrder.size());
+  for (const std::string sourceId : {"source_a", "source_b"}) {
+    const auto& reverse = findIR(reverseOrder, sourceId);
+    const auto& canonical = findIR(canonicalOrder, sourceId);
+    CORRADE_COMPARE(reverse.sampleCount, canonical.sampleCount);
+    CORRADE_COMPARE(reverse.channelCount, canonical.channelCount);
+    CORRADE_COMPARE(reverse.samples, canonical.samples);
+  }
+}
+
+void RLRAcousticContextTest::endpointUpdatesPreserveIdentity() {
+  RLRAcousticContext context{directOnlyConfiguration()};
+  context.loadAcousticScene(materialDatabasePath(), kCategories, {makeCube()});
+  context.addSource("source_b", {{-1.0f, 0.0f, 0.0f}});
+  context.addSource("source_a", {{1.0f, 0.0f, 0.0f}});
+  context.addListener("listener", {{0.0f, 0.0f, 0.0f}},
+                      {{1.0f, 0.0f, 0.0f, 0.0f}},
+                      RLRChannelLayoutType::Ambisonics, 4);
+  const auto baseline = context.simulateOwned();
+
+  context.setSourcePosition("source_a", {{0.0f, 1.0f, 0.0f}});
+  context.setSourceRadius("source_a", 0.025f);
+  const auto sourceReceipts = context.sourceReceipts();
+  CORRADE_COMPARE(sourceReceipts[0].sourceId, "source_a");
+  CORRADE_COMPARE(sourceReceipts[0].nativeIndex, 0);
+  CORRADE_VERIFY(sourceReceipts[0].nativeRealized);
+  CORRADE_COMPARE(sourceReceipts[0].position,
+                  (std::array<float, 3>{{0.0f, 1.0f, 0.0f}}));
+  CORRADE_COMPARE(sourceReceipts[0].radius, 0.025f);
+  const auto moved = context.simulateOwned();
+  CORRADE_VERIFY(findIR(baseline, "source_a").samples !=
+                 findIR(moved, "source_a").samples);
+  CORRADE_COMPARE(findIR(baseline, "source_b").samples,
+                  findIR(moved, "source_b").samples);
+
+  context.setListenerPose("listener", {{0.0f, 0.0f, 0.0f}},
+                          {{0.0f, 0.0f, 1.0f, 0.0f}});
+  context.setListenerRadius("listener", 0.075f);
+  const auto listenerReceipts = context.listenerReceipts();
+  CORRADE_COMPARE(listenerReceipts[0].nativeIndex, 0);
+  CORRADE_VERIFY(listenerReceipts[0].nativeRealized);
+  CORRADE_COMPARE(listenerReceipts[0].orientationWxyz,
+                  (std::array<float, 4>{{0.0f, 0.0f, 1.0f, 0.0f}}));
+  CORRADE_COMPARE(listenerReceipts[0].radius, 0.075f);
+  CORRADE_COMPARE(context.simulateOwned().size(), 2);
+}
+
+void RLRAcousticContextTest::resetRestoresFreshSimulationSequence() {
+  for (const bool temporalCoherence : {false, true}) {
+    RLRContextConfiguration configuration = quickConfiguration();
+    configuration.temporalCoherence = temporalCoherence;
+    RLRAcousticContext context{configuration};
+    const auto initialize = [&context]() {
+      context.loadAcousticScene(materialDatabasePath(), kCategories,
+                                {makeCube()});
+      context.addSource("source", {{0.6f, 0.1f, -0.2f}});
+      context.addListener("listener", {{-0.4f, 0.0f, 0.25f}},
+                          {{1.0f, 0.0f, 0.0f, 0.0f}},
+                          RLRChannelLayoutType::Mono, 1);
+    };
+    initialize();
+    const auto first = context.simulateOwned();
+    const auto second = context.simulateOwned();
+    CORRADE_VERIFY(first[0].samples != second[0].samples);
+    context.reset();
+    initialize();
+    const auto resetFirst = context.simulateOwned();
+    CORRADE_COMPARE(first[0].sampleCount, resetFirst[0].sampleCount);
+    CORRADE_COMPARE(first[0].samples, resetFirst[0].samples);
+  }
+}
+
+void RLRAcousticContextTest::foaAxisConvention() {
+  const auto simulateAxis = [](const std::array<float, 3>& position) {
+    RLRAcousticContext context{directOnlyConfiguration()};
+    context.loadAcousticScene(materialDatabasePath(), kCategories,
+                              {makeCube()});
+    context.addSource("source", position);
+    context.addListener("listener", {{0.0f, 0.0f, 0.0f}},
+                        {{1.0f, 0.0f, 0.0f, 0.0f}},
+                        RLRChannelLayoutType::Ambisonics, 4);
+    return context.simulateOwned().front();
+  };
+  const auto atPeak = [](const RLROwnedIR& response,
+                         const std::size_t channelIndex,
+                         const std::size_t peakIndex) {
+    return response.samples[channelIndex * response.sampleCount + peakIndex];
+  };
+  const auto peakIndex = [](const RLROwnedIR& response) {
+    const auto begin = response.samples.begin();
+    return static_cast<std::size_t>(std::distance(
+        begin, std::max_element(begin, begin + response.sampleCount,
+                                [](const float left, const float right) {
+                                  return std::abs(left) < std::abs(right);
+                                })));
+  };
+
+  const RLROwnedIR positiveX = simulateAxis({{1.0f, 0.0f, 0.0f}});
+  const RLROwnedIR negativeX = simulateAxis({{-1.0f, 0.0f, 0.0f}});
+  const RLROwnedIR positiveY = simulateAxis({{0.0f, 1.0f, 0.0f}});
+  const RLROwnedIR positiveZ = simulateAxis({{0.0f, 0.0f, 1.0f}});
+  CORRADE_COMPARE(positiveX.channelLabels,
+                  (std::vector<std::string>{"W", "Y", "Z", "X"}));
+  const std::size_t positiveXPeak = peakIndex(positiveX);
+  const std::size_t negativeXPeak = peakIndex(negativeX);
+  const std::size_t positiveYPeak = peakIndex(positiveY);
+  const std::size_t positiveZPeak = peakIndex(positiveZ);
+  const float sqrtThree = std::sqrt(3.0f);
+  const auto verifyDirectionalChannel =
+      [this, &atPeak, sqrtThree](const RLROwnedIR& response,
+                                const std::size_t peak,
+                                const std::size_t directionalChannel) {
+        const float w = atPeak(response, 0, peak);
+        const float directional =
+            atPeak(response, directionalChannel, peak);
+        CORRADE_VERIFY(std::abs(w) > 1.0e-6f);
+        CORRADE_VERIFY(std::abs(std::abs(directional / w) - sqrtThree) <
+                       1.0e-4f);
+      };
+  verifyDirectionalChannel(positiveX, positiveXPeak, 3);
+  verifyDirectionalChannel(negativeX, negativeXPeak, 3);
+  verifyDirectionalChannel(positiveY, positiveYPeak, 1);
+  verifyDirectionalChannel(positiveZ, positiveZPeak, 2);
+  CORRADE_VERIFY(atPeak(positiveX, 3, positiveXPeak) *
+                     atPeak(negativeX, 3, negativeXPeak) <
+                 0.0f);
 }
 
 void RLRAcousticContextTest::concurrentResetAndNativeOperations() {

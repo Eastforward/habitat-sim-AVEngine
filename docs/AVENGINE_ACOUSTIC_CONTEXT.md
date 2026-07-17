@@ -2,15 +2,19 @@
 
 ## Status and milestone boundary
 
-The audio-enabled AVEngine Habitat-Sim fork now has a tested adapter over the
+The audio-enabled AVEngine Habitat-Sim fork has a tested adapter over the
 modern, context-based `RLRA_*` C API. M3 uses it to upload explicit acoustic
 geometry with verified per-triangle materials and to obtain native RLR
-readback, acoustic rays, and owned impulse responses.
+readback and diagnostics. The fork-side M4 extension adds deterministic named
+multi-source/listener registration, explicit endpoint update APIs, all-pairs
+owned IR routing, and a qualified raw FOA contract.
 
-The adapter already accepts stable names for multiple sources and listeners
-and returns IRs for every pair. Those primitives are groundwork for M4 only.
-They do **not** mean M4 has passed: M4 still owns modern named multi-source and
-listener integration, timeline behavior, pair routing, and acceptance canaries.
+This is the native acoustic boundary, not the complete AVEngine media
+pipeline. Actor/event timeline ownership, dry-audio stems, convolution,
+mixture WAV files, binaural decoding, and video muxing remain caller-side
+milestone work. The M4 acceptance path uses two or more named sources and
+exactly one FOA listener even though this generic adapter supports multiple
+listeners.
 
 ## Python surface
 
@@ -101,12 +105,65 @@ The available operations are:
 
 - `add_source(source_id, position, radius=0.0)`;
 - `add_listener(listener_id, position, orientation_wxyz, ...)`;
+- `set_source_position(source_id, position)` and
+  `set_source_radius(source_id, radius)`;
+- `set_listener_pose(listener_id, position, orientation_wxyz)` and
+  `set_listener_radius(listener_id, radius)`;
+- `source_registration_receipts()` and
+  `listener_registration_receipts()`;
 - `simulate_owned()`, returning copied float32 channel-major IR arrays that
   remain valid after later RLR calls;
 - `trace_ray_any_hit(...)` and `trace_ray_first_hit(...)` after simulation;
 - `indirect_ray_efficiency()`;
 - `write_ir_metrics(listener_id, source_id, output_path_prefix)`;
 - `reset()`.
+
+### Named endpoint and pair-routing contract
+
+Source and listener IDs are non-empty and unique within their respective
+namespaces. Registration is first stored as logical state. Before the next
+simulation, native endpoints are rebuilt in canonical lexicographic order over
+the IDs' unsigned UTF-8 bytes. This removes the pinned RLR binary's observable
+dependence on source insertion order. `simulate_owned()` returns listener-major,
+source-minor pairs in that same canonical order, with both stable IDs and
+native indices attached to every `RLROwnedIR`.
+
+Adding an endpoint marks all receipts `native_realized == False` until the
+next simulation performs the complete canonical rebuild. Because adding a
+lexicographically earlier ID can change prior indices, callers should use
+`source_index()`, `listener_index()`, or the registration receipts after their
+endpoint set is declared instead of retaining an earlier `add_*()` return
+value. Updating an already realized endpoint through a `set_*` API does not
+change its native index or rebuild the endpoint set; this preserves the native
+temporal sequence. A failed native update makes the endpoint set dirty so the
+next simulation restores a complete known logical state.
+
+### Raw FOA contract
+
+For an Ambisonics listener with four channels, `RLROwnedIR` reports:
+
+- `layout_type == RLRChannelLayoutType.Ambisonics`;
+- `ambisonic_order == 1`;
+- `channel_ordering == "ACN"`;
+- `normalization == "N3D"`;
+- `coordinate_frame == "avengine_world"`;
+- `layout_id == "rlr_foa_acn_n3d_world_v1"`;
+- `channel_labels == ["W", "Y", "Z", "X"]`.
+
+The channel labels correspond to ACN indices 0 through 3. The first-order
+directional peak has magnitude `sqrt(3)` relative to W under N3D. RLR's raw
+Ambisonics remain world-aligned: `+X` is right, `+Y` is up, and `+Z` is back
+(`-Z` forward). Rotating the listener does not rotate these FOA channels.
+Downstream binaural decoding must therefore apply the intended listener/head
+orientation explicitly and must record the HRTF used.
+
+Mono responses report native ordering, no normalization,
+`coordinate_frame == "not_directional"`, and
+`layout_id == "rlr_mono_v1"`. Binaural responses report native `[L, R]`
+labels, `coordinate_frame == "listener_local"`, and
+`layout_id == "rlr_binaural_lr_v1"`. The adapter validates that RLR's returned
+channel count exactly matches the declared listener layout before copying
+samples.
 
 IR samples are checked for finiteness before they cross the adapter boundary.
 A first-hit result contains a finite metric distance and finite, non-zero
@@ -122,9 +179,15 @@ pinned RLR binary behaves. It verifies and returns the actual files named
 
 Habitat and RLR share `+X` right, `+Y` up, and `-Z` forward for this adapter.
 Scale and shear are not pose parameters in the RLR API and must be baked into
-the uploaded vertices. RLR ray simulation is stochastic even when temporal
-coherence is disabled, so material-effect canaries must compare an effect
-against within-condition variance instead of requiring byte-identical IRs.
+the uploaded vertices. The pinned RLR API exposes no random-seed control.
+Every repeated `simulate_owned()` advances its native stochastic sequence,
+including when temporal coherence is disabled. `reset()`, followed by the
+same scene load and canonical endpoint registration, recreates the same first
+simulation byte-for-byte for both temporal-coherence modes under the locked
+runtime/configuration. Therefore a canonical rerender must use this full reset
+boundary; ordinary timeline updates must use the endpoint setters. Material-
+effect canaries still compare an effect against within-condition variance
+instead of requiring repeated simulations in one live context to match.
 
 Every operation and every state read on one `RLRAcousticContext` uses the same
 mutex. This includes simulation, readback, rays, reset, counts, configuration,
@@ -147,5 +210,7 @@ The tests cover strict configuration/material admission and rejected fallback,
 exact upload receipts, non-identity transformed canonical OBJ bytes and hashes,
 native material blocks and coefficient fingerprints, adversarial coefficient
 and index tampering, copied finite IR, finite hit and miss ray results, actual
-RLR metrics paths, concurrent simulation/reset and reset/getter stress, and
-reset behavior.
+RLR metrics paths, concurrent simulation/reset and reset/getter stress, 2x1
+FOA all-pairs routing, canonical source-order invariance, stable endpoint
+updates, reset/temporal sequence policy, and FOA axis/order/normalization
+canaries.

@@ -124,13 +124,59 @@ struct RLRSceneReadbackReport {
   std::string materialEvidenceMode;
 };
 
+enum class RLRChannelLayoutType : int {
+  Mono = RLRA_ChannelLayoutType_Mono,
+  Binaural = RLRA_ChannelLayoutType_Binaural,
+  Ambisonics = RLRA_ChannelLayoutType_Ambisonics,
+};
+
+/** Canonical logical/native registration evidence for one source. */
+struct RLRSourceReceipt {
+  std::string sourceId;
+  std::array<float, 3> position{{0.0f, 0.0f, 0.0f}};
+  float radius = 0.0f;
+  //! Canonical bytewise-ID index used by the next/current native realization.
+  std::size_t nativeIndex = 0;
+  //! False while a newly-added endpoint is waiting for lazy native rebuild.
+  bool nativeRealized = false;
+};
+
+/** Canonical logical/native registration evidence for one listener. */
+struct RLRListenerReceipt {
+  std::string listenerId;
+  std::array<float, 3> position{{0.0f, 0.0f, 0.0f}};
+  std::array<float, 4> orientationWxyz{{1.0f, 0.0f, 0.0f, 0.0f}};
+  RLRChannelLayoutType layoutType = RLRChannelLayoutType::Mono;
+  std::size_t channelCount = 1;
+  float radius = 0.1f;
+  std::string hrtfFilePath;
+  //! Canonical bytewise-ID index used by the next/current native realization.
+  std::size_t nativeIndex = 0;
+  //! False while a newly-added endpoint is waiting for lazy native rebuild.
+  bool nativeRealized = false;
+};
+
 /** A copied IR whose storage is independent of the RLR simulation buffer. */
 struct RLROwnedIR {
   std::string listenerId;
   std::string sourceId;
+  std::size_t listenerNativeIndex = 0;
+  std::size_t sourceNativeIndex = 0;
   float sampleRate = 0.0f;
   std::size_t channelCount = 0;
   std::size_t sampleCount = 0;
+  RLRChannelLayoutType layoutType = RLRChannelLayoutType::Mono;
+  std::size_t ambisonicOrder = 0;
+  //! "ACN" for ambisonics; "native" for mono/binaural output.
+  std::string channelOrdering;
+  //! "N3D" for ambisonics; "none" otherwise.
+  std::string normalization;
+  //! AVEngine's exact coordinate-frame contract identifier.
+  std::string coordinateFrame;
+  //! Stable machine-readable layout contract identifier.
+  std::string layoutId;
+  //! FOA is explicitly ["W", "Y", "Z", "X"].
+  std::vector<std::string> channelLabels;
   //! Channel-major samples: [channel][sample].
   std::vector<float> samples;
 };
@@ -142,12 +188,6 @@ struct RLRRayResult {
   bool hasHitDetails = false;
   float distance = 0.0f;
   std::array<float, 3> normal{{0.0f, 0.0f, 0.0f}};
-};
-
-enum class RLRChannelLayoutType : int {
-  Mono = RLRA_ChannelLayoutType_Mono,
-  Binaural = RLRA_ChannelLayoutType_Binaural,
-  Ambisonics = RLRA_ChannelLayoutType_Ambisonics,
 };
 
 /**
@@ -186,12 +226,19 @@ class RLRAcousticContext {
   RLRSceneReadbackReport writeSceneMeshOBJ(
       const std::string& outputPath) const;
 
-  /** Add a stable, named point or spherical source. Returns its RLR index. */
+  /**
+   * Add a stable, named point or spherical source.
+   *
+   * The endpoint is stored logically. Native sources are rebuilt lazily in
+   * bytewise source-ID order before the next simulation. The returned value is
+   * its canonical index for the current logical set; use @ref sourceIndex after
+   * all endpoints are declared rather than retaining an earlier value.
+   */
   std::size_t addSource(const std::string& sourceId,
                         const std::array<float, 3>& position,
                         float radius = 0.0f);
 
-  /** Add a stable, named listener. Returns its RLR index. */
+  /** Add a named listener and return its current canonical logical index. */
   std::size_t addListener(
       const std::string& listenerId,
       const std::array<float, 3>& position,
@@ -200,6 +247,26 @@ class RLRAcousticContext {
       std::size_t channelCount = 1,
       float radius = 0.1f,
       const std::string& hrtfFilePath = "");
+
+  /** Update an existing source without changing its canonical native index. */
+  void setSourcePosition(const std::string& sourceId,
+                         const std::array<float, 3>& position);
+  void setSourceRadius(const std::string& sourceId, float radius);
+
+  /** Update an existing listener pose without changing its native index. */
+  void setListenerPose(
+      const std::string& listenerId,
+      const std::array<float, 3>& position,
+      const std::array<float, 4>& orientationWxyz);
+  void setListenerRadius(const std::string& listenerId, float radius);
+
+  /** Return the current canonical bytewise-ID native index for an endpoint. */
+  std::size_t sourceIndex(const std::string& sourceId) const;
+  std::size_t listenerIndex(const std::string& listenerId) const;
+
+  /** Return sorted pose/layout receipts for the current logical endpoints. */
+  std::vector<RLRSourceReceipt> sourceReceipts() const;
+  std::vector<RLRListenerReceipt> listenerReceipts() const;
 
   /** Simulate all pairs and immediately copy every RLR-owned IR buffer. */
   std::vector<RLROwnedIR> simulateOwned();
@@ -251,14 +318,21 @@ class RLRAcousticContext {
   RLRA_ContextConfiguration makeNativeConfiguration() const;
   RLRA_Context createNativeContext() const;
   static void destroyNativeContext(RLRA_Context context) noexcept;
+  std::vector<std::size_t> canonicalSourceOrder() const;
+  std::vector<std::size_t> canonicalListenerOrder() const;
+  std::size_t findSourceRecord(const std::string& sourceId) const;
+  std::size_t findListenerRecord(const std::string& listenerId) const;
+  void refreshCanonicalEndpointIndices();
+  void realizeEndpoints();
 
   mutable std::mutex mutex_;
   const RLRContextConfiguration configuration_;
   RLRA_Context context_ = nullptr;
   bool sceneLoaded_ = false;
   bool hasSimulated_ = false;
-  std::vector<std::string> sourceIds_;
-  std::vector<std::string> listenerIds_;
+  bool endpointsDirty_ = false;
+  std::vector<RLRSourceReceipt> sources_;
+  std::vector<RLRListenerReceipt> listeners_;
   std::vector<RLRMaterialUploadReceipt> materialUploadReceipts_;
   std::string expectedWorldGeometryCanonical_;
   std::string expectedWorldGeometrySha1_;

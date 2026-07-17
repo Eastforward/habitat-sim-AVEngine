@@ -16,20 +16,24 @@ from habitat_sim._ext.habitat_sim_bindings import (
     RLRAcousticContext,
     RLRChannelLayoutType,
     RLRContextConfiguration,
+    RLRListenerReceipt,
     RLRMaterialUploadReceipt,
     RLROwnedIR,
     RLRRayResult,
     RLRSceneReadbackReport,
     RLRSceneUploadReport,
+    RLRSourceReceipt,
 )
 
 __all__ = [
     "RLRAcousticContext",
     "RLRChannelLayoutType",
     "RLRContextConfiguration",
+    "RLRListenerReceipt",
     "RLRMaterialUploadReceipt",
     "RLROwnedIR",
     "RLRRayResult",
     "RLRSceneReadbackReport",
     "RLRSceneUploadReport",
+    "RLRSourceReceipt",
 ]

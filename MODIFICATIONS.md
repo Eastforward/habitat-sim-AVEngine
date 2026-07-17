@@ -99,12 +99,46 @@ exists yet.
 - Rollback: remove the conditional adapter sources/bindings/tests and the
   `habitat_sim.audio` exports; the stock `AudioSensor` path is independent.
 
+## M4-RLR-ENDPOINTS-01: deterministic named endpoints and raw FOA
+
+- Milestone: fork-side M4 multi-source native acoustic boundary.
+- Affected API: `esp::audio::RLRAcousticContext`,
+  `habitat_sim.RLRAcousticContext`, endpoint receipt types, and
+  `RLROwnedIR` metadata.
+- Behavior: named sources and listeners are held as logical receipts and
+  realized lazily in canonical unsigned-byte ID order. All-pairs IR output is
+  routed in canonical listener-major/source-minor order and records both IDs
+  and native indices. Explicit source/listener pose and radius setters preserve
+  realized indices. Adding an endpoint creates a complete canonical rebuild
+  boundary. Four-channel raw Ambisonics is qualified as ACN/N3D,
+  world-aligned `W,Y,Z,X`, with the exact `avengine_world` coordinate-frame and
+  `rlr_foa_acn_n3d_world_v1` layout identifiers plus runtime channel-count
+  validation. Mono and binaural carry their own stable layout/frame IDs.
+- Native state policy: repeated simulations advance RLR's stochastic sequence
+  regardless of temporal-coherence mode. A full context `reset`, scene reload,
+  and identical endpoint registration recreates the same first simulation;
+  the pinned RLR API has no exposed seed control.
+- Compatibility: existing mono and single-source calls remain valid. The
+  stock Habitat `AudioSensor` is unchanged. An earlier `add_*` return value can
+  change after adding a lexicographically earlier endpoint, so callers should
+  query the final receipt/index mapping after registration.
+- Licensing: no dependency or license change.
+- Verification: audio-enabled binding and native test build `pass`; C++
+  `RLRAcousticContextTest` 13 cases / 211 checks `pass`; Python
+  `tests/test_avengine_acoustic_scene.py` 21 cases `pass`. Evidence includes a
+  two-source/one-listener FOA canary, exact full-indirect invariance under
+  reversed source insertion, stable setter routing, reset parity under both
+  temporal modes, and FOA axis/order/N3D checks.
+- Known limitations: this entry exposes native IRs only. It does not create dry
+  stems, convolved mixtures, HRTF-decoded binaural audio, or muxed video. Raw
+  FOA is world-aligned, so listener rotation must be applied downstream.
+- Rollback: remove the receipt/state-machine additions and M4 bindings/tests;
+  the M3 explicit scene ingestion and stock `AudioSensor` remain independent.
+
 ## Planned changes are not modifications
 
 The following approved directions are still not implemented:
 
-- qualify the modern named multi-source/listener surface against M4 gates;
-- fix and canary-test source-coordinate and reset-state hazards;
 - add a fork-level articulated-animal API only if the existing public AO API is
   later proven insufficient. M2 currently keeps deterministic state mapping in
   the main AVEngine repository.

@@ -51,6 +51,34 @@ def _configuration():
     return config
 
 
+def _direct_only_configuration():
+    config = _configuration()
+    config.indirect = False
+    config.temporal_coherence = False
+    return config
+
+
+def _simulate_two_source_foa(reverse_add_order):
+    context = habitat_sim.RLRAcousticContext(_configuration())
+    context.load_acoustic_scene(str(MATERIAL_DATABASE), CATEGORIES, [_room_object()])
+    sources = [
+        ("source_a", [0.75, -0.1, -0.15]),
+        ("source_b", [-0.65, 0.15, 0.2]),
+    ]
+    if reverse_add_order:
+        sources.reverse()
+    for source_id, position in sources:
+        context.add_source(source_id, position)
+    context.add_listener(
+        "listener",
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        habitat_sim.RLRChannelLayoutType.Ambisonics,
+        4,
+    )
+    return context.simulate_owned()
+
+
 def _room_object(vertices_dtype=np.float32):
     return {
         "object_id": "controlled_room",
@@ -125,10 +153,7 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
         CATEGORIES[1]: 1,
     }
     assert report.expected_material_block_count == 2
-    assert (
-        report.material_database_sha1
-        == "03c55cf960fbf2fa9e9290875509f735f2b1f41a"
-    )
+    assert report.material_database_sha1 == "03c55cf960fbf2fa9e9290875509f735f2b1f41a"
     assert (
         report.expected_world_geometry_sha1
         == "a6c2819456592f12e191040556a12dab6952b3f6"
@@ -139,7 +164,9 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
         == "757d7b079ecb4ce3dc8dc3ae158ae85eaf57488b"
     )
     assert report.expected_material_coefficient_byte_count == 350
-    assert [receipt.material_category for receipt in report.material_upload_receipts] == CATEGORIES
+    assert [
+        receipt.material_category for receipt in report.material_upload_receipts
+    ] == CATEGORIES
     assert [receipt.triangle_count for receipt in report.material_upload_receipts] == [
         10,
         2,
@@ -149,8 +176,7 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
         6,
     ]
     assert [
-        receipt.canonical_payload_sha1
-        for receipt in report.material_upload_receipts
+        receipt.canonical_payload_sha1 for receipt in report.material_upload_receipts
     ] == [
         "9c604766f2638fe60db331cfa4bed0ac5e00cc40",
         "0c3013febbaeacef9068bca433ca9b2978080812",
@@ -168,10 +194,7 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
         == "exact_upload_receipt_plus_resolved_coefficient_blocks"
     )
     assert readback.world_geometry_sha1 == report.expected_world_geometry_sha1
-    assert (
-        readback.expected_world_geometry_sha1
-        == report.expected_world_geometry_sha1
-    )
+    assert readback.expected_world_geometry_sha1 == report.expected_world_geometry_sha1
     assert (readback.vertex_count, readback.expected_vertex_count) == (8, 8)
     assert (readback.triangle_count, readback.expected_triangle_count) == (12, 12)
     assert (readback.material_block_count, readback.expected_material_block_count) == (
@@ -182,8 +205,7 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
     assert readback.canonical_byte_count == readback.expected_canonical_byte_count
     assert readback.material_coefficients_match
     assert (
-        readback.material_coefficient_sha1
-        == report.expected_material_coefficient_sha1
+        readback.material_coefficient_sha1 == report.expected_material_coefficient_sha1
     )
     assert (
         readback.expected_material_coefficient_sha1
@@ -218,6 +240,9 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
     assert (response.listener_id, response.source_id) == ("listener0", "source0")
     assert response.sample_rate == pytest.approx(44100.0)
     assert response.channel_count == 1
+    assert response.coordinate_frame == "not_directional"
+    assert response.layout_id == "rlr_mono_v1"
+    assert response.channel_labels == ["M"]
     samples = response.samples
     assert samples.shape == (1, response.sample_count)
     assert samples.dtype == np.float32
@@ -230,9 +255,7 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
     context.simulate_owned()
     np.testing.assert_array_equal(samples, owned_snapshot)
 
-    any_hit = context.trace_ray_any_hit(
-        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.01, 10.0
-    )
+    any_hit = context.trace_ray_any_hit([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.01, 10.0)
     assert any_hit.hit and not any_hit.has_hit_details
     first_hit = context.trace_ray_first_hit(
         [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.01, 10.0
@@ -241,18 +264,14 @@ def test_explicit_scene_probe_owned_ir_and_rlr_readback(tmp_path):
     assert first_hit.distance == pytest.approx(2.0, abs=1.0e-3)
     assert np.isfinite(first_hit.normal).all()
     assert np.any(np.asarray(first_hit.normal) != 0.0)
-    miss = context.trace_ray_first_hit(
-        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.01, 0.5
-    )
+    miss = context.trace_ray_first_hit([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.01, 0.5)
     assert not miss.hit and not miss.has_hit_details
     assert miss.distance == 0.0 and np.isfinite(miss.distance)
     assert np.isfinite(miss.normal).all()
     assert 0.0 <= context.indirect_ray_efficiency() <= 1.0
 
     metrics_prefix = tmp_path / "rlr_metrics"
-    metric_files = context.write_ir_metrics(
-        "listener0", "source0", str(metrics_prefix)
-    )
+    metric_files = context.write_ir_metrics("listener0", "source0", str(metrics_prefix))
     assert len(metric_files) == 1
     assert Path(metric_files[0]).stat().st_size > 0
 
@@ -269,7 +288,9 @@ def test_ingestion_rejects_silent_default_material_fallback():
     context = habitat_sim.RLRAcousticContext(_configuration())
     with pytest.raises(ValueError, match="silent default fallback"):
         context.load_acoustic_scene(
-            str(MATERIAL_DATABASE), ["avengine_material_does_not_exist"], [_room_object()]
+            str(MATERIAL_DATABASE),
+            ["avengine_material_does_not_exist"],
+            [_room_object()],
         )
     assert context.object_count == 0
 
@@ -288,10 +309,7 @@ def test_transformed_world_geometry_readback_is_byte_exact(tmp_path):
 
     readback = context.write_scene_mesh_obj(str(tmp_path / "transformed.obj"))
     assert readback.verification_passed
-    assert (
-        readback.world_geometry_sha1
-        == "ec9e9e3b99cf4d7c870ba848c9f3786af362e682"
-    )
+    assert readback.world_geometry_sha1 == "ec9e9e3b99cf4d7c870ba848c9f3786af362e682"
     assert readback.canonical_byte_count == 1281
 
 
@@ -407,15 +425,161 @@ def test_listener_layout_contracts_are_strict():
             habitat_sim.RLRChannelLayoutType.Ambisonics,
             2,
         )
+    context.add_source("binaural_source", [0.5, 0.0, 0.0])
+    context.add_listener(
+        "binaural_listener",
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        habitat_sim.RLRChannelLayoutType.Binaural,
+        2,
+    )
+    binaural = context.simulate_owned()[0]
+    assert binaural.coordinate_frame == "listener_local"
+    assert binaural.layout_id == "rlr_binaural_lr_v1"
+    assert binaural.channel_labels == ["L", "R"]
+
+
+def test_multisource_foa_has_canonical_receipts_and_explicit_metadata():
+    context = habitat_sim.RLRAcousticContext(_configuration())
+    context.load_acoustic_scene(str(MATERIAL_DATABASE), CATEGORIES, [_room_object()])
+    context.add_source("source_b", [-0.65, 0.15, 0.2], 0.02)
+    context.add_source("source_a", [0.75, -0.1, -0.15])
+    context.add_listener(
+        "listener",
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        habitat_sim.RLRChannelLayoutType.Ambisonics,
+        4,
+    )
+
+    source_receipts = context.source_registration_receipts()
+    assert [receipt.source_id for receipt in source_receipts] == [
+        "source_a",
+        "source_b",
+    ]
+    assert [receipt.native_index for receipt in source_receipts] == [0, 1]
+    assert not any(receipt.native_realized for receipt in source_receipts)
+    assert context.source_index("source_a") == 0
+    assert context.source_index("source_b") == 1
+    listener_receipts = context.listener_registration_receipts()
+    assert len(listener_receipts) == 1
+    assert listener_receipts[0].listener_id == "listener"
+    assert (
+        listener_receipts[0].layout_type == habitat_sim.RLRChannelLayoutType.Ambisonics
+    )
+    assert listener_receipts[0].channel_count == 4
+    assert not listener_receipts[0].native_realized
+
+    responses = context.simulate_owned()
+    assert [response.source_id for response in responses] == [
+        "source_a",
+        "source_b",
+    ]
+    for source_index, response in enumerate(responses):
+        assert response.listener_id == "listener"
+        assert response.listener_native_index == 0
+        assert response.source_native_index == source_index
+        assert response.layout_type == habitat_sim.RLRChannelLayoutType.Ambisonics
+        assert response.channel_count == 4
+        assert response.ambisonic_order == 1
+        assert response.channel_ordering == "ACN"
+        assert response.normalization == "N3D"
+        assert response.coordinate_frame == "avengine_world"
+        assert response.layout_id == "rlr_foa_acn_n3d_world_v1"
+        assert response.channel_labels == ["W", "Y", "Z", "X"]
+        assert response.samples.shape == (4, response.sample_count)
+        assert np.isfinite(response.samples).all()
+        assert np.any(response.samples != 0.0)
+    assert all(
+        receipt.native_realized for receipt in context.source_registration_receipts()
+    )
+    assert context.listener_registration_receipts()[0].native_realized
+
+
+def test_full_indirect_source_order_is_byte_exact_by_source_id():
+    reverse = {
+        response.source_id: response for response in _simulate_two_source_foa(True)
+    }
+    canonical = {
+        response.source_id: response for response in _simulate_two_source_foa(False)
+    }
+    assert reverse.keys() == canonical.keys()
+    for source_id in reverse:
+        assert reverse[source_id].sample_count == canonical[source_id].sample_count
+        np.testing.assert_array_equal(
+            reverse[source_id].samples, canonical[source_id].samples
+        )
+
+
+def test_endpoint_setters_keep_canonical_identity():
+    context = habitat_sim.RLRAcousticContext(_direct_only_configuration())
+    context.load_acoustic_scene(str(MATERIAL_DATABASE), CATEGORIES, [_room_object()])
+    context.add_source("source_b", [-1.0, 0.0, 0.0])
+    context.add_source("source_a", [1.0, 0.0, 0.0])
+    context.add_listener(
+        "listener",
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        habitat_sim.RLRChannelLayoutType.Ambisonics,
+        4,
+    )
+    baseline = {
+        response.source_id: response.samples.copy()
+        for response in context.simulate_owned()
+    }
+
+    context.set_source_position("source_a", [0.0, 1.0, 0.0])
+    context.set_source_radius("source_a", 0.025)
+    receipts = context.source_registration_receipts()
+    assert [receipt.native_index for receipt in receipts] == [0, 1]
+    assert receipts[0].position == pytest.approx([0.0, 1.0, 0.0])
+    assert receipts[0].radius == pytest.approx(0.025)
+    assert all(receipt.native_realized for receipt in receipts)
+    moved = {
+        response.source_id: response.samples.copy()
+        for response in context.simulate_owned()
+    }
+    assert not np.array_equal(baseline["source_a"], moved["source_a"])
+    np.testing.assert_array_equal(baseline["source_b"], moved["source_b"])
+
+    context.set_listener_pose("listener", [0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0])
+    context.set_listener_radius("listener", 0.075)
+    listener = context.listener_registration_receipts()[0]
+    assert listener.native_index == 0
+    assert listener.native_realized
+    assert listener.orientation_wxyz == pytest.approx([0.0, 0.0, 1.0, 0.0])
+    assert listener.radius == pytest.approx(0.075)
+    assert len(context.simulate_owned()) == 2
+
+
+@pytest.mark.parametrize("temporal_coherence", [False, True])
+def test_reset_restarts_the_native_simulation_sequence(temporal_coherence):
+    configuration = _configuration()
+    configuration.temporal_coherence = temporal_coherence
+    context = habitat_sim.RLRAcousticContext(configuration)
+
+    def initialize():
+        context.load_acoustic_scene(
+            str(MATERIAL_DATABASE), CATEGORIES, [_room_object()]
+        )
+        context.add_source("source", [0.6, 0.1, -0.2])
+        context.add_listener("listener", [-0.4, 0.0, 0.25], [1.0, 0.0, 0.0, 0.0])
+
+    initialize()
+    first = context.simulate_owned()[0].samples.copy()
+    second = context.simulate_owned()[0].samples.copy()
+    assert not np.array_equal(first, second)
+    context.reset()
+    initialize()
+    reset_first = context.simulate_owned()[0].samples.copy()
+    np.testing.assert_array_equal(first, reset_first)
 
 
 def test_concurrent_simulate_and_reset_are_serialized():
     context = habitat_sim.RLRAcousticContext(_configuration())
     context.load_acoustic_scene(str(MATERIAL_DATABASE), CATEGORIES, [_room_object()])
     context.add_source("source0", [0.0, 0.0, 0.0])
-    context.add_listener(
-        "listener0", [1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]
-    )
+    context.add_listener("listener0", [1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0])
     barrier = threading.Barrier(3)
 
     def simulate():

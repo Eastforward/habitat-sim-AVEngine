@@ -66,11 +66,13 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
         RLRAcousticContext,
         RLRChannelLayoutType,
         RLRContextConfiguration,
+        RLRListenerReceipt,
         RLRMaterialUploadReceipt,
         RLROwnedIR,
         RLRRayResult,
         RLRSceneReadbackReport,
         RLRSceneUploadReport,
+        RLRSourceReceipt,
     )
     from habitat_sim.nav import (  # noqa: F401
         GreedyFollowerCodes,
@@ -127,10 +129,12 @@ if not getattr(builtins, "__HSIM_SETUP__", False):
         "RLRAcousticContext",
         "RLRChannelLayoutType",
         "RLRContextConfiguration",
+        "RLRListenerReceipt",
         "RLRMaterialUploadReceipt",
         "RLROwnedIR",
         "RLRRayResult",
         "RLRSceneReadbackReport",
         "RLRSceneUploadReport",
+        "RLRSourceReceipt",
         "registry",
     ]

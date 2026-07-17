@@ -171,6 +171,25 @@ void initAudioPropagationBindings(pybind11::module& module) {
       .value("Binaural", RLRChannelLayoutType::Binaural)
       .value("Ambisonics", RLRChannelLayoutType::Ambisonics);
 
+  py::class_<RLRSourceReceipt>(module, "RLRSourceReceipt")
+      .def_readonly("source_id", &RLRSourceReceipt::sourceId)
+      .def_readonly("position", &RLRSourceReceipt::position)
+      .def_readonly("radius", &RLRSourceReceipt::radius)
+      .def_readonly("native_index", &RLRSourceReceipt::nativeIndex)
+      .def_readonly("native_realized", &RLRSourceReceipt::nativeRealized);
+
+  py::class_<RLRListenerReceipt>(module, "RLRListenerReceipt")
+      .def_readonly("listener_id", &RLRListenerReceipt::listenerId)
+      .def_readonly("position", &RLRListenerReceipt::position)
+      .def_readonly("orientation_wxyz",
+                    &RLRListenerReceipt::orientationWxyz)
+      .def_readonly("layout_type", &RLRListenerReceipt::layoutType)
+      .def_readonly("channel_count", &RLRListenerReceipt::channelCount)
+      .def_readonly("radius", &RLRListenerReceipt::radius)
+      .def_readonly("hrtf_file_path", &RLRListenerReceipt::hrtfFilePath)
+      .def_readonly("native_index", &RLRListenerReceipt::nativeIndex)
+      .def_readonly("native_realized", &RLRListenerReceipt::nativeRealized);
+
   py::class_<RLRMaterialUploadReceipt>(module, "RLRMaterialUploadReceipt")
       .def_readonly("object_id", &RLRMaterialUploadReceipt::objectId)
       .def_readonly("material_category",
@@ -268,9 +287,19 @@ void initAudioPropagationBindings(pybind11::module& module) {
   py::class_<RLROwnedIR>(module, "RLROwnedIR")
       .def_readonly("listener_id", &RLROwnedIR::listenerId)
       .def_readonly("source_id", &RLROwnedIR::sourceId)
+      .def_readonly("listener_native_index",
+                    &RLROwnedIR::listenerNativeIndex)
+      .def_readonly("source_native_index", &RLROwnedIR::sourceNativeIndex)
       .def_readonly("sample_rate", &RLROwnedIR::sampleRate)
       .def_readonly("channel_count", &RLROwnedIR::channelCount)
       .def_readonly("sample_count", &RLROwnedIR::sampleCount)
+      .def_readonly("layout_type", &RLROwnedIR::layoutType)
+      .def_readonly("ambisonic_order", &RLROwnedIR::ambisonicOrder)
+      .def_readonly("channel_ordering", &RLROwnedIR::channelOrdering)
+      .def_readonly("normalization", &RLROwnedIR::normalization)
+      .def_readonly("coordinate_frame", &RLROwnedIR::coordinateFrame)
+      .def_readonly("layout_id", &RLROwnedIR::layoutId)
+      .def_readonly("channel_labels", &RLROwnedIR::channelLabels)
       .def_property_readonly("samples", [](const RLROwnedIR& ir) {
         return callWithPythonExceptionTranslation(
             [&]() { return ownedIRSamples(ir); });
@@ -338,6 +367,64 @@ void initAudioPropagationBindings(pybind11::module& module) {
           "layout_type"_a = RLRChannelLayoutType::Mono,
           "channel_count"_a = 1, "radius"_a = 0.1f,
           "hrtf_file_path"_a = "")
+      .def(
+          "set_source_position",
+          [](RLRAcousticContext& self, const std::string& sourceId,
+             const std::array<float, 3>& position) {
+            callWithPythonExceptionTranslation(
+                [&]() { self.setSourcePosition(sourceId, position); });
+          },
+          "source_id"_a, "position"_a)
+      .def(
+          "set_source_radius",
+          [](RLRAcousticContext& self, const std::string& sourceId,
+             const float radius) {
+            callWithPythonExceptionTranslation(
+                [&]() { self.setSourceRadius(sourceId, radius); });
+          },
+          "source_id"_a, "radius"_a)
+      .def(
+          "set_listener_pose",
+          [](RLRAcousticContext& self, const std::string& listenerId,
+             const std::array<float, 3>& position,
+             const std::array<float, 4>& orientationWxyz) {
+            callWithPythonExceptionTranslation([&]() {
+              self.setListenerPose(listenerId, position, orientationWxyz);
+            });
+          },
+          "listener_id"_a, "position"_a, "orientation_wxyz"_a)
+      .def(
+          "set_listener_radius",
+          [](RLRAcousticContext& self, const std::string& listenerId,
+             const float radius) {
+            callWithPythonExceptionTranslation(
+                [&]() { self.setListenerRadius(listenerId, radius); });
+          },
+          "listener_id"_a, "radius"_a)
+      .def(
+          "source_index",
+          [](const RLRAcousticContext& self, const std::string& sourceId) {
+            return callWithPythonExceptionTranslation(
+                [&]() { return self.sourceIndex(sourceId); });
+          },
+          "source_id"_a)
+      .def(
+          "listener_index",
+          [](const RLRAcousticContext& self, const std::string& listenerId) {
+            return callWithPythonExceptionTranslation(
+                [&]() { return self.listenerIndex(listenerId); });
+          },
+          "listener_id"_a)
+      .def("source_registration_receipts",
+           [](const RLRAcousticContext& self) {
+             return callWithPythonExceptionTranslation(
+                 [&]() { return self.sourceReceipts(); });
+           })
+      .def("listener_registration_receipts",
+           [](const RLRAcousticContext& self) {
+             return callWithPythonExceptionTranslation(
+                 [&]() { return self.listenerReceipts(); });
+           })
       .def("simulate_owned", [](RLRAcousticContext& self) {
         return callWithPythonExceptionTranslation([&]() {
           py::gil_scoped_release release;
@@ -403,6 +490,8 @@ void initAudioPropagationBindings(pybind11::module& module) {
 #else
   module.attr("RLRContextConfiguration") = py::none();
   module.attr("RLRChannelLayoutType") = py::none();
+  module.attr("RLRSourceReceipt") = py::none();
+  module.attr("RLRListenerReceipt") = py::none();
   module.attr("RLRSceneUploadReport") = py::none();
   module.attr("RLRMaterialUploadReceipt") = py::none();
   module.attr("RLRSceneReadbackReport") = py::none();
