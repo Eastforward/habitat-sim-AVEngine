@@ -9,19 +9,20 @@
 >
 > The source baseline is upstream Habitat-Sim commit
 > `57ee4941dc4765240f0f91f70b2c97a919bf9038`, with RLR Audio Propagation
-> pinned at `4fd446b4abb5c71fb7a232a083bbddd65f25fc6f`. The M2 branch contains one
-> bounded, opt-in runtime correction: an articulated-object template that sets
-> `user_defined.avengine_native_gltf_skin_frame: true` keeps its skinned glTF
-> render asset in the native `+Y`-up frame so its mesh and links share a
-> coordinate system. The default path remains identical to upstream Habitat.
-> Deterministic state construction, qualification, capture, and QA remain in
-> the main AVEngine repository. M2/M2.1's formal Beagle qualification and
-> hash-bound human review are complete; admitted-dataset canaries remain an M6
-> concern. The M3 branch also contains a tested,
-> modern context-based RLR adapter for explicit acoustic geometry and material
-> ingestion; see
-> [AVENGINE_ACOUSTIC_CONTEXT.md](docs/AVENGINE_ACOUSTIC_CONTEXT.md). Its named
-> source/listener primitives are only M4 groundwork: M4 is not yet claimed.
+> pinned at `4fd446b4abb5c71fb7a232a083bbddd65f25fc6f`. The current fork source contains
+> the bounded M2 opt-in skinned-glTF frame correction, the M3 modern
+> context-based RLR adapter for explicit geometry and per-triangle materials,
+> and the M4 named source/listener plus per-pair impulse-response primitives.
+> See [AVENGINE_ACOUSTIC_CONTEXT.md](docs/AVENGINE_ACOUSTIC_CONTEXT.md).
+>
+> “Implementation present” is not a release-qualification claim. Deterministic
+> episode construction, admission, evidence, and release verification remain
+> in the main AVEngine repository. This repository's
+> [runtime.lock.yaml](runtime.lock.yaml) is retained as historical M2 evidence;
+> it is not the current release authority. The sole current authority is
+> `release/avengine_release_manifest_v1.json` in the AVEngine repository. That
+> external manifest must be checked in its tagged AVEngine checkout; this
+> runtime repository makes no standalone M6 canary or release-pass claim.
 >
 > Start with [UPSTREAM.md](UPSTREAM.md), [MODIFICATIONS.md](MODIFICATIONS.md),
 > [runtime.lock.yaml](runtime.lock.yaml), and
